@@ -1,12 +1,21 @@
-# Pocket Scanner
+# Misal Scanner
 
-Document scanner for Android: camera or gallery capture, automatic edge detection, perspective crop,
-filters, signature, ID card mode, multi-page PDF export (saved to Downloads).
+Offline document scanner for Android, built around office files.
 
-## Get the APK
-1. Open the **Actions** tab, pick the latest **Build APK** run, and download `PocketScanner-apk`.
-   Or open **Releases** and download `app-debug.apk` directly.
-2. Copy it to your phone and open it. Allow "Install unknown apps" for your file manager or browser if asked.
+- **Automatic capture**, edge detection and crop (Google ML Kit document scanner)
+- **Share as** searchable PDF (with size limits), JPG, PNG, ZIP, Word or text; save to the phone or print
+- Filing by type, village, khasra, case number and parties, with search inside the page text
+- Pending-action dates with calendar reminders, document register for Excel
+- ID card on one sheet, signature, watermark, stamp, page numbers
+- Import or receive images and PDFs from other apps (for example WhatsApp)
+- App lock, backup and restore
 
-The app UI lives in `app/src/main/assets/index.html`. Reading text from a page (Text button) works
-only in the Claude web version, so that button is hidden in the APK.
+Text reading covers printed English (Latin script). Urdu and handwriting are not read.
+
+## Install
+Open **Releases**, download `MisalScanner.apk` from the newest build and open it on the phone.
+The first scan needs internet once, so Google Play services can download the scanner.
+
+## Updating
+Each build is signed with a fresh temporary key, so Android will not install a new build over an old one.
+Before updating: Menu, Back up to phone, uninstall, install the new build, then Menu, Restore a backup.

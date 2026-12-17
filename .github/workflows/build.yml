@@ -15,11 +15,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: gradle assembleDebug --no-daemon
+      - run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MisalScanner.apk
       - uses: actions/upload-artifact@v4
-        with: { name: PocketScanner-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: MisalScanner-apk, path: app/build/outputs/apk/debug/MisalScanner.apk }
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Pocket Scanner build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          name: Misal Scanner build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/MisalScanner.apk

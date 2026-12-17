@@ -1,556 +1,332 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
-<title>Pocket scanner</title>
-<meta name="claude:search" content="A document scanner app like CamScanner. Take or import photos of paper, auto-detect and crop the page edges, apply filters such as magic color and black and white, rotate, sign, extract text with OCR, scan ID cards, and export multi-page PDFs or JPEGs. Mobile-first, light and dark themes.">
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Misal Scanner</title>
 <style>
-/* Layout: one app shell. Library grid on top, sticky action dock below; editor replaces the grid full-screen. */
-:root{
-  --bg:#eceeed; --surface:#ffffff; --surface2:#f4f6f5; --fg:#13201d; --muted:#5a6a66; --line:#d3dad7;
-  --accent:#0b7a6b; --accent-fg:#ffffff; --handle:#f0a500; --danger:#b3361f; --shadow:0 1px 2px rgba(19,32,29,.08),0 6px 18px rgba(19,32,29,.07);
-  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
-}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0e1514; --surface:#172120; --surface2:#1d2a28; --fg:#e8efed; --muted:#93a39f; --line:#2b3b38;
-  --accent:#2fc2ab; --accent-fg:#06211c; --handle:#ffbd2e; --danger:#ff8a70; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.35); color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#0e1514; --surface:#172120; --surface2:#1d2a28; --fg:#e8efed; --muted:#93a39f; --line:#2b3b38;
-  --accent:#2fc2ab; --accent-fg:#06211c; --handle:#ffbd2e; --danger:#ff8a70; --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.35); color-scheme:dark}
-*{box-sizing:border-box}
+:root{--bg:#eef0ee;--card:#fff;--fg:#14211d;--mut:#5b6b66;--line:#d5ddd9;--acc:#0b6e5f;--accfg:#fff;--warn:#a8560a;--bad:#a93220}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1513;--card:#18221f;--fg:#e7eeeb;--mut:#93a49e;--line:#2c3c37;--acc:#35bda6;--accfg:#052019;--warn:#f0a64a;--bad:#ff8c74;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-weight:600}
+button.primary{background:var(--acc);color:var(--accfg);border-color:transparent}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.4}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 14px;display:flex;gap:8px;align-items:center}
+header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{padding:0 14px 110px;max-width:900px;margin:0 auto}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0}
+.chip{flex:none;border-radius:99px;padding:7px 14px;font-weight:500}
+.chip[aria-pressed=true]{background:var(--acc);color:var(--accfg);border-color:transparent}
+.doc{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;width:100%;text-align:left;font-weight:400}
+.doc img{width:58px;height:76px;object-fit:cover;border-radius:6px;background:#fff;border:1px solid var(--line)}
+.doc div{min-width:0;flex:1}.doc b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc small{color:var(--mut);display:block}.due{color:var(--warn)!important;font-weight:600}
+.empty{text-align:center;color:var(--mut);padding:44px 16px}
+.dock{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;justify-content:center;padding:12px;background:linear-gradient(to top,var(--bg) 75%,transparent)}
+.dock button{flex:1;max-width:190px;padding:14px 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.pg{position:relative;background:var(--card);border:2px solid var(--line);border-radius:10px;padding:4px;aspect-ratio:3/4;display:flex;align-items:center;justify-content:center}
+.pg img{max-width:100%;max-height:100%}
+.pg.sel{border-color:var(--acc)}
+.pg i{position:absolute;left:4px;bottom:4px;background:var(--fg);color:var(--bg);font-style:normal;font-size:12px;border-radius:6px;padding:1px 7px}
+.pg u{position:absolute;right:2px;top:2px;width:30px;height:30px;border-radius:50%;background:var(--card);border:2px solid var(--acc);text-decoration:none;display:flex;align-items:center;justify-content:center;font-weight:700}
+.pg.sel u{background:var(--acc);color:var(--accfg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.row>button{flex:1 1 auto}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 3px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.check{display:flex;gap:10px;align-items:center;color:var(--fg);font-size:15px}.check input{width:20px;height:20px}
+#viewer{width:100%;max-height:60vh;object-fit:contain;display:block;margin:0 auto;background:var(--card);border-radius:10px}
+#holder{text-align:center}#holder img{width:auto;max-width:100%}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.panel{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px}
+.panel h2{font-size:18px;margin:0 0 6px}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:14px;z-index:40;max-width:92%;width:max-content;text-align:center}
+canvas{width:100%;aspect-ratio:5/2;background:#fff;border:1px dashed var(--line);border-radius:10px;touch-action:none}
+textarea{min-height:200px}
 [hidden]{display:none!important}
-html,body{height:100%}
-body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.45;margin:0;
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));-webkit-tap-highlight-color:transparent}
-button,input,select{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.app{max-width:960px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding-block:12px}
-.top{display:flex;align-items:center;gap:10px;padding-bottom:10px}
-.logo{font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:-.01em;white-space:nowrap}
-.docname{flex:1;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-weight:500}
-.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;font-weight:500;display:inline-flex;align-items:center;gap:8px;justify-content:center;white-space:nowrap}
-.btn:hover{background:var(--surface2)}
-.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.btn.primary:hover{filter:brightness(1.06)}
-.btn.danger{color:var(--danger)}
-.btn[disabled]{opacity:.45;pointer-events:none}
-.btn.sm{padding:6px 10px;font-size:13px;border-radius:8px}
-.btn svg,.ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.meta{color:var(--muted);font-size:13px}
-.label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
-/* library */
-.lib{flex:1}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding-bottom:110px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column;min-width:0}
-.card .thumb{aspect-ratio:3/4;background:var(--surface2);display:grid;place-items:center;border:0;padding:8px;width:100%}
-.card .thumb canvas,.card .thumb img{max-width:100%;max-height:100%;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff}
-.card .row{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:6px 8px;border-top:1px solid var(--line)}
-.card .row .n{font-weight:600;font-size:13px}
-.mini{border:0;background:transparent;padding:5px;border-radius:7px;display:grid;place-items:center}
-.mini:hover{background:var(--surface2)}
-.empty{border:1.5px dashed var(--line);border-radius:16px;padding:36px 20px;text-align:center;display:grid;gap:10px;justify-items:center;margin-top:8px}
-.empty h2{font-family:var(--display);margin:0;font-size:22px;letter-spacing:-.01em}
-.empty p{margin:0;color:var(--muted);max-width:42ch}
-.modes{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
-.dock{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:10px;align-items:center;
-  padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
-  background:linear-gradient(to top,var(--bg) 70%,transparent);z-index:5}
-.dock .btn{box-shadow:var(--shadow)}
-.dock .scan{padding:14px 26px;border-radius:999px;font-family:var(--display);font-weight:700;font-size:16px}
-/* editor */
-.editor{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;
-  padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
-.editor[hidden]{display:none}
-.etop{display:flex;align-items:center;gap:8px;padding-bottom:8px;max-width:960px;width:100%;margin:0 auto}
-.etop .t{flex:1;text-align:center;font-weight:600;font-family:var(--display)}
-.stage{flex:1;min-height:0;display:grid;place-items:center;position:relative;background:var(--surface2);border-radius:14px;border:1px solid var(--line);overflow:hidden;max-width:960px;width:100%;margin:0 auto;touch-action:none}
-.stage canvas{max-width:100%;max-height:100%;display:block;box-shadow:0 2px 14px rgba(0,0,0,.3)}
-.cropwrap{position:relative;line-height:0}
-.cropwrap svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-.tools{max-width:960px;width:100%;margin:8px auto 0;display:grid;gap:8px}
-.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
-.chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:500;font-size:14px}
-.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:transparent}
-.sliders{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}
-.sliders label{display:grid;gap:2px;font-size:12px;color:var(--muted)}
-.sliders input{width:100%;accent-color:var(--accent)}
-.bar{display:flex;gap:8px;flex-wrap:wrap}
-.bar .btn{flex:1 1 auto}
-.busy{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent);font-weight:600;z-index:3}
-.busy[hidden]{display:none}
-/* sheets */
-.sheet{position:fixed;inset:0;background:rgba(5,12,10,.55);z-index:40;display:flex;align-items:flex-end;justify-content:center}
-.sheet[hidden]{display:none}
-.panel{background:var(--surface);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));display:grid;gap:12px;max-height:88%;overflow:auto;min-width:0}
-.panel h3{font-family:var(--display);margin:0;font-size:19px}
-.panel .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{flex:1;border:0;background:transparent;padding:8px;font-weight:500}
-.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
-.ocrout{width:100%;min-height:200px;max-height:42vh;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--surface2);padding:10px;font:13px/1.5 var(--body);color:var(--fg)}
-.sigpad{width:100%;aspect-ratio:3/1.2;border:1px dashed var(--line);border-radius:10px;background:#fff;touch-action:none;display:block}
-.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:60;max-width:90%}
-.toast[hidden]{display:none}
-.hint{font-size:12px;color:var(--muted);text-align:center;padding:6px 0 0}
-@media (prefers-reduced-motion:no-preference){.btn,.chip{transition:background .15s,filter .15s}}
-@media (max-width:420px){.logo{display:none}}
-</style>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
-<symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></symbol>
-<symbol id="i-id" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-2 5.4-2 6 0M14 10h4M14 13h3"/></symbol>
-<symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 14h6M9 17h4"/></symbol>
-<symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
-<symbol id="i-rotl" viewBox="0 0 24 24"><path d="M4 9V4M4 9h5M5.5 9a8 8 0 1 1-1 6"/></symbol>
-<symbol id="i-rotr" viewBox="0 0 24 24"><path d="M20 9V4M20 9h-5M18.5 9a8 8 0 1 0 1 6"/></symbol>
-<symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol>
-<symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6V4h16v2M12 4v16M9 20h6"/></symbol>
-<symbol id="i-sign" viewBox="0 0 24 24"><path d="M3 18c3 0 4-8 6-8s0 8 3 8 3-5 5-5 1 3 4 3"/><path d="M3 21h18"/></symbol>
-<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
-<symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
-<symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
-<symbol id="i-wand" viewBox="0 0 24 24"><path d="m5 19 10-10M14 6l4 4M7 3v3M5.5 4.5h3M18 15v3M16.5 16.5h3"/></symbol>
-<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
-</svg>
-
-<div class="app" id="app">
-  <header class="top">
-    <span class="logo">Pocket scanner</span>
-    <input class="docname" id="docname" value="Scan 16 Dec 2026" aria-label="Document name" maxlength="60">
-    <button class="btn primary" id="exportBtn" disabled><svg><use href="#i-pdf"/></svg>Export</button>
-  </header>
-  <main class="lib" id="lib">
-    <div class="empty" id="empty">
-      <svg class="ico" style="width:40px;height:40px;color:var(--accent)"><use href="#i-cam"/></svg>
-      <h2>Scan your first page</h2>
-      <p>Photograph a document, receipt, whiteboard or ID card. Edges are found automatically, then you can crop, clean up, sign and export a PDF.</p>
-      <div class="modes">
-        <button class="btn primary" data-act="scan"><svg><use href="#i-cam"/></svg>Scan with camera</button>
-        <button class="btn" data-act="import"><svg><use href="#i-img"/></svg>Import photos</button>
-        <button class="btn" data-act="id"><svg><use href="#i-id"/></svg>ID card</button>
-      </div>
-    </div>
-    <div class="grid" id="grid" hidden></div>
-  </main>
-  <div class="dock" id="dock">
-    <button class="btn" data-act="import"><svg><use href="#i-img"/></svg>Import</button>
-    <button class="btn primary scan" data-act="scan"><svg><use href="#i-cam"/></svg>Scan</button>
-    <button class="btn" data-act="id"><svg><use href="#i-id"/></svg>ID card</button>
-  </div>
-</div>
-
-<input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
-<input type="file" id="fileImp" accept="image/*" multiple hidden>
-<input type="file" id="fileId" accept="image/*" capture="environment" hidden>
-
-<section class="editor" id="editor" hidden aria-label="Page editor">
-  <div class="etop">
-    <button class="btn sm" id="eBack"><svg><use href="#i-back"/></svg>Done</button>
-    <div class="t" id="eTitle">Page 1</div>
-    <button class="btn sm" id="ePrev" aria-label="Previous page"><svg><use href="#i-left"/></svg></button>
-    <button class="btn sm" id="eNext" aria-label="Next page"><svg><use href="#i-right"/></svg></button>
-  </div>
-  <div class="stage" id="stage"><div class="busy" id="busy" hidden>Working…</div></div>
-  <div class="tools" id="tools">
-    <div class="chips" id="filters" role="group" aria-label="Filters"></div>
-    <div class="sliders" id="sliders">
-      <label>Brightness<input type="range" id="bri" min="-60" max="60" value="0"></label>
-      <label>Contrast<input type="range" id="con" min="-50" max="80" value="0"></label>
-    </div>
-    <div class="bar" id="bar">
-      <button class="btn" id="bRotL" aria-label="Rotate left"><svg><use href="#i-rotl"/></svg></button>
-      <button class="btn" id="bRotR" aria-label="Rotate right"><svg><use href="#i-rotr"/></svg></button>
-      <button class="btn" id="bCrop"><svg><use href="#i-crop"/></svg>Crop</button>
-      <button class="btn" id="bSign"><svg><use href="#i-sign"/></svg>Sign</button>
-      <button class="btn" id="bOcr"><svg><use href="#i-text"/></svg>Text</button>
-    </div>
-    <div class="bar" id="cropBar" hidden>
-      <button class="btn" id="cAuto"><svg><use href="#i-wand"/></svg>Auto detect</button>
-      <button class="btn" id="cFull">Full page</button>
-      <button class="btn primary" id="cApply">Apply crop</button>
-    </div>
-    <div class="hint" id="hint"></div>
-  </div>
-</section>
-
-<div class="sheet" id="exportSheet" hidden><div class="panel">
-  <h3>Export</h3>
-  <div class="meta" id="expInfo"></div>
-  <div class="label">Page size</div>
-  <div class="seg" id="sizeSeg"><button data-v="fit" aria-pressed="true">Fit to scan</button><button data-v="a4" aria-pressed="false">A4</button><button data-v="letter" aria-pressed="false">Letter</button></div>
-  <div class="label">Quality</div>
-  <div class="seg" id="qualSeg"><button data-v="0.6" aria-pressed="false">Small</button><button data-v="0.8" aria-pressed="true">Standard</button><button data-v="0.92" aria-pressed="false">High</button></div>
-  <div class="opts">
-    <button class="btn primary" id="xPdf"><svg><use href="#i-pdf"/></svg>PDF, all pages</button>
-    <button class="btn" id="xJpg"><svg><use href="#i-img"/></svg>JPEG, this page</button>
-    <button class="btn" id="xTxt"><svg><use href="#i-text"/></svg>Text of all pages</button>
-    <button class="btn" data-close>Close</button>
-  </div>
-</div></div>
-
-<div class="sheet" id="ocrSheet" hidden><div class="panel">
-  <h3>Extracted text</h3>
-  <textarea class="ocrout" id="ocrOut" spellcheck="false" placeholder="Reading the page…"></textarea>
-  <div class="opts">
-    <button class="btn" id="ocrCopy"><svg><use href="#i-copy"/></svg>Copy</button>
-    <button class="btn primary" data-close>Done</button>
-  </div>
-  <div class="meta">Text is read by Claude from the page image. Check names and numbers before you rely on them.</div>
-</div></div>
-
-<div class="sheet" id="sigSheet" hidden><div class="panel">
-  <h3>Draw your signature</h3>
-  <canvas class="sigpad" id="sigPad" width="900" height="360"></canvas>
-  <div class="opts">
-    <button class="btn" id="sigClear">Clear</button>
-    <button class="btn primary" id="sigUse">Use signature</button>
-  </div>
-  <button class="btn" data-close>Cancel</button>
-</div></div>
-
-<div class="sheet" id="idSheet" hidden><div class="panel">
-  <h3 id="idTitle">ID card, front side</h3>
-  <p class="meta" style="margin:0" id="idMsg">Photograph the front of the card on a flat, dark surface. Both sides are placed on one page.</p>
-  <div class="opts">
-    <button class="btn primary" id="idShoot"><svg><use href="#i-cam"/></svg>Take photo</button>
-    <button class="btn" id="idCancel">Cancel</button>
-  </div>
-</div></div>
-
-<div class="toast" id="toast" hidden></div>
+</style></head><body>
+<header id="head"></header>
+<main id="main"></main>
+<div class="dock" id="dock"></div>
+<div id="sheet" class="sheet" hidden><div class="panel" id="panel"></div></div>
+<div id="toast" hidden></div>
 <script>
-(()=>{
 "use strict";
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const tick=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-const MAXSRC=2200, MAXOUT=2000;
-const mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
-const ctx=c=>c.getContext('2d',{willReadFrequently:true});
-let toastT; function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,2600)}
+const A=window.Android, $=s=>document.querySelector(s);
+const TYPES=['General','Order','Mutation','Jamabandi / Record','Court case','Application','Correspondence','Report','Receipt','ID card','Personal'];
+let db={docs:[]}, broken=false;
+let view={name:'home'}, query='', filter='All', sel=new Set();
 
-/* ---------- image loading ---------- */
-async function loadFile(file){
-  let bmp;
-  try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}
-  catch(e){bmp=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)})}
-  const w=bmp.width||bmp.naturalWidth,h=bmp.height||bmp.naturalHeight,s=Math.min(1,MAXSRC/Math.max(w,h));
-  const c=mk(w*s,h*s);ctx(c).drawImage(bmp,0,0,c.width,c.height);
-  if(bmp.close)bmp.close();
-  return c;
-}
+/* ---------- small helpers ---------- */
+function h(tag,props,...kids){
+  const e=document.createElement(tag);
+  for(const k in props||{}){const v=props[k];if(k.startsWith('on'))e[k]=v;else if(k in e&&k!=='list')e[k]=v;else e.setAttribute(k,v)}
+  for(const c of kids.flat())if(c!=null&&c!==false)e.append(c);
+  return e}
+const btn=(label,fn,cls)=>h('button',{type:'button',className:cls||'',onclick:fn},label);
+let toastT;function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,3200)}
+const waiting={};let seq=0;
+window.done=(id,ok,v)=>{const w=waiting[id];delete waiting[id];if(w)(ok?w[0]:w[1])(ok?v:new Error(v||'Something went wrong'))};
+const call=(m,arg)=>new Promise((ok,no)=>{const id='c'+(++seq);waiting[id]=[ok,no];arg===undefined?A[m](id):A[m](id,arg)});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const day=t=>new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+const iso=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const img=f=>'https://app.local/'+f;
+const docById=id=>db.docs.find(d=>d.id===id);
 
-/* ---------- edge detection ---------- */
-function otsu(g){const hst=new Array(256).fill(0);for(const v of g)hst[v]++;const n=g.length;let sum=0;for(let i=0;i<256;i++)sum+=i*hst[i];
-  let sb=0,wb=0,best=0,t=128;for(let i=0;i<256;i++){wb+=hst[i];if(!wb)continue;const wf=n-wb;if(!wf)break;sb+=i*hst[i];
-  const mb=sb/wb,mf=(sum-sb)/wf,v=wb*wf*(mb-mf)*(mb-mf);if(v>best){best=v;t=i}}return t}
-function bigBlob(mask,w,h){
-  const seen=new Uint8Array(w*h);let best=null;const stack=[];
-  for(let s=0;s<w*h;s++){ if(!mask[s]||seen[s])continue;
-    let area=0,border=0;const px=[];stack.push(s);seen[s]=1;
-    while(stack.length){const p=stack.pop();px.push(p);area++;const x=p%w,y=(p/w)|0;
-      if(x===0||y===0||x===w-1||y===h-1)border++;
-      if(x>0&&mask[p-1]&&!seen[p-1]){seen[p-1]=1;stack.push(p-1)}
-      if(x<w-1&&mask[p+1]&&!seen[p+1]){seen[p+1]=1;stack.push(p+1)}
-      if(y>0&&mask[p-w]&&!seen[p-w]){seen[p-w]=1;stack.push(p-w)}
-      if(y<h-1&&mask[p+w]&&!seen[p+w]){seen[p+w]=1;stack.push(p+w)}}
-    if(!best||area>best.area)best={area,border,px}}
-  return best}
-function detect(canvas){
-  const s=220/Math.max(canvas.width,canvas.height),w=Math.max(8,Math.round(canvas.width*s)),h=Math.max(8,Math.round(canvas.height*s));
-  const c=mk(w,h),x=ctx(c);x.drawImage(canvas,0,0,w,h);
-  const d=x.getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
-  for(let i=0;i<w*h;i++)g[i]=(d[i*4]*0.3+d[i*4+1]*0.59+d[i*4+2]*0.11)|0;
-  const t=otsu(g);let pick=null;
-  for(const bright of [true,false]){
-    const m=new Uint8Array(w*h);for(let i=0;i<w*h;i++)m[i]=(bright?g[i]>t:g[i]<=t)?1:0;
-    const b=bigBlob(m,w,h);if(!b)continue;
-    const frac=b.area/(w*h),touch=b.border/(2*(w+h));
-    const score=(frac>0.12&&frac<0.97?frac:0)*(1-Math.min(1,touch*3))*(bright?1.15:1);
-    if(!pick||score>pick.score)pick={score,b}}
-  const dflt=[[.05,.05],[.95,.05],[.95,.95],[.05,.95]];
-  if(!pick||pick.score<0.1)return dflt;
-  let tl,tr,br,bl,a=1e9,bb=-1e9,cc=-1e9,dd=1e9;
-  for(const p of pick.b.px){const px=p%w,py=(p/w)|0,s1=px+py,s2=px-py;
-    if(s1<a){a=s1;tl=[px,py]} if(s1>bb){bb=s1;br=[px,py]} if(s2>cc){cc=s2;tr=[px,py]} if(s2<dd){dd=s2;bl=[px,py]}}
-  const q=[tl,tr,br,bl].map(p=>[(p[0]+.5)/w,(p[1]+.5)/h]);
-  const area=Math.abs(q.reduce((s,p,i)=>{const n=q[(i+1)%4];return s+(p[0]*n[1]-n[0]*p[1])},0))/2;
-  return area<0.12?dflt:q;
-}
+function load(){
+  const raw=A.loadIndex();
+  if(!raw)return;
+  try{if(raw==='ERROR')throw 0;const j=JSON.parse(raw);if(!Array.isArray(j.docs))throw 0;db=j}catch(e){broken=true}}
+function save(d){
+  if(broken)return false;
+  if(d)d.updated=Date.now();
+  const ok=A.saveIndex(JSON.stringify(db));
+  if(!ok)toast('Could not save. Check the free space on your phone.');
+  return ok}
+function dropFiles(names){if(names.length)A.deleteFiles(JSON.stringify(names))}
+const pageFiles=p=>p.o&&p.o!==p.f?[p.f,p.o]:[p.f];
 
-/* ---------- perspective warp ---------- */
-function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;
-  [A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
-  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
-  const x=new Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
-function warp(src,corners,fixed){
-  const q=corners.map(p=>[p[0]*src.width,p[1]*src.height]),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-  let w=Math.max(dist(q[0],q[1]),dist(q[3],q[2])),h=Math.max(dist(q[0],q[3]),dist(q[1],q[2]));
-  if(fixed){w=fixed[0];h=fixed[1]}
-  const sc=Math.min(1,MAXOUT/Math.max(w,h));w=Math.max(8,Math.round(w*sc));h=Math.max(8,Math.round(h*sc));
-  const dst=[[0,0],[w,0],[w,h],[0,h]],A=[],b=[];
-  for(let i=0;i<4;i++){const[x,y]=dst[i],[u,v]=q[i];
-    A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}
-  const H=solve(A,b),out=mk(w,h),sd=ctx(src).getImageData(0,0,src.width,src.height),od=ctx(out).createImageData(w,h);
-  const sw=src.width,sh=src.height,S=sd.data,O=od.data;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const k=H[6]*x+H[7]*y+1,u=(H[0]*x+H[1]*y+H[2])/k,v=(H[3]*x+H[4]*y+H[5])/k,o=(y*w+x)*4;
-    const x0=Math.floor(u),y0=Math.floor(v);
-    if(x0<0||y0<0||x0>=sw-1||y0>=sh-1){const xi=Math.min(sw-1,Math.max(0,x0)),yi=Math.min(sh-1,Math.max(0,y0)),p=(yi*sw+xi)*4;
-      O[o]=S[p];O[o+1]=S[p+1];O[o+2]=S[p+2];O[o+3]=255;continue}
-    const fx=u-x0,fy=v-y0,p=(y0*sw+x0)*4,p2=p+sw*4,
-      a=(1-fx)*(1-fy),b2=fx*(1-fy),c=(1-fx)*fy,d=fx*fy;
-    for(let ch=0;ch<3;ch++)O[o+ch]=S[p+ch]*a+S[p+4+ch]*b2+S[p2+ch]*c+S[p2+4+ch]*d;
-    O[o+3]=255}
-  ctx(out).putImageData(od,0,0);return out}
-function rotate(c,r){r=((r%4)+4)%4;if(!r)return c;const o=r%2?mk(c.height,c.width):mk(c.width,c.height),x=ctx(o);
-  x.translate(o.width/2,o.height/2);x.rotate(r*Math.PI/2);x.drawImage(c,-c.width/2,-c.height/2);return o}
+/* ---------- new pages ---------- */
+function newDoc(type){
+  const d={id:uid(),title:'',type:type||'General',village:'',tehsil:'',ref:'',khasra:'',parties:'',note:'',due:'',done:false,created:Date.now(),updated:Date.now(),pages:[]};
+  d.title=(type==='ID card'?'ID card ':'Scan ')+day(d.created)+', '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+  db.docs.unshift(d);return d}
+let inboxBusy=false;
+window.inbox=async()=>{
+  if(inboxBusy||broken)return;inboxBusy=true;
+  try{
+    let items;
+    while((items=JSON.parse(A.takeInbox()||'[]')).length){
+      for(const it of items){
+        const isId=it.target==='id';
+        const d=docById(it.target)||newDoc(isId?'ID card':'General');
+        let files=it.files;
+        if(isId&&files.length>=2){
+          try{const f=await call('image',JSON.stringify({op:'twoup',f:files[0],g:files[1]}));dropFiles(files.slice(0,2));files=[f,...files.slice(2)]}
+          catch(e){toast(e.message)}}
+        d.pages.push(...files.map(f=>({f,o:f,t:'',l:[],r:false})));
+        save(d);view={name:'doc',id:d.id};sel.clear();
+      }
+      closeSheet();render();toast('Pages added');
+    }
+  }finally{inboxBusy=false}
+  readQueue()};
 
-/* ---------- filters ---------- */
-function background(c){
-  const sc=Math.max(1,Math.round(Math.max(c.width,c.height)/110)),s=mk(c.width/sc,c.height/sc),sx=ctx(s);
-  sx.imageSmoothingQuality='high';sx.drawImage(c,0,0,s.width,s.height);
-  const b=mk(c.width,c.height),bx=ctx(b);bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';bx.drawImage(s,0,0,b.width,b.height);
-  return bx.getImageData(0,0,b.width,b.height).data}
-function applyFilter(src,f,bri,con){
-  const out=mk(src.width,src.height),x=ctx(out);x.drawImage(src,0,0);
-  const id=x.getImageData(0,0,out.width,out.height),d=id.data,n=d.length;
-  const cf=1+con/100,clamp=v=>v<0?0:v>255?255:v;
-  if(f==='magic'||f==='bw'||f==='gray'){
-    const bg=background(src);
-    for(let i=0;i<n;i+=4){
-      let r=d[i]*255/Math.max(40,bg[i]*.93),g=d[i+1]*255/Math.max(40,bg[i+1]*.93),b=d[i+2]*255/Math.max(40,bg[i+2]*.93);
-      if(f!=='magic'){const l=r*.3+g*.59+b*.11;r=g=b=l}
-      if(f==='magic'){r=(r-128)*1.12+128;g=(g-128)*1.12+128;b=(b-128)*1.12+128}
-      if(f==='bw'){const k=((r-128)*cf+128+bri)<168?0:255;r=g=b=k}
-      else{r=(r-128)*cf+128+bri;g=(g-128)*cf+128+bri;b=(b-128)*cf+128+bri}
-      d[i]=clamp(r);d[i+1]=clamp(g);d[i+2]=clamp(b)}
+/* ---------- text reading, one page at a time ---------- */
+let reading=false;
+async function readQueue(){
+  if(reading)return;reading=true;
+  try{
+    for(;;){
+      let d,p;for(const x of db.docs){p=x.pages.find(y=>!y.r);if(p){d=x;break}}
+      if(!p)break;
+      const f=p.f;let out=null;
+      try{out=JSON.parse(await call('ocr',f))}catch(e){}
+      if(p.f!==f)continue;
+      p.r=true;if(out){p.t=out.t;p.l=out.l}
+      suggest(d);save();
+      if(view.name==='home'&&$('#sheet').hidden&&query)renderList();
+    }
+  }finally{reading=false}}
+/* Fill empty details from the text, so files can be found later. */
+function suggest(d){
+  const t=d.pages.map(p=>p.t).join('\n');
+  if(!d.khasra){const m=t.match(/(?:khasra|survey)\s*(?:no|number)?s?\.?\s*[:\-]?\s*(\d[\d\/\-]*(?:\s*min)?)/i);if(m)d.khasra=m[1]}
+  if(!d.ref){const m=t.match(/^\s*(?:No|Ref(?:erence)?(?:\s*No)?)\s*[.:]\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\-. ]*\d[A-Z0-9\/\-. ]{0,20})/im);if(m)d.ref=m[1].split(/\s+dated/i)[0].trim()}
+  if(!d.village){const m=t.match(/\b(?:[Vv]illage|[Mm]ouza|VILLAGE)\s*[:\-]?\s+([A-Z][A-Za-z]+(?: (?:Payeen|Bala|Pora|Khurd|Kalan))?)/);if(m)d.village=m[1]}}
+
+/* ---------- screens ---------- */
+function go(v){view=v;sel.clear();render();window.scrollTo(0,0)}
+window.goBack=()=>{
+  if(!$('#sheet').hidden){closeSheet();return true}
+  if(sel.size){sel.clear();render();return true}
+  if(view.name==='page'){go({name:'doc',id:view.id});return true}
+  if(view.name!=='home'){go({name:'home'});return true}
+  return false};
+function render(){
+  const head=$('#head'),main=$('#main'),dock=$('#dock');
+  head.replaceChildren();main.replaceChildren();dock.replaceChildren();dock.hidden=false;
+  if(broken){head.append(h('h1',null,'Misal Scanner'));main.append(h('p',{className:'empty'},'The document list could not be read. Nothing has been changed or deleted. Restore a backup or ask for help before scanning again.'),btn('Restore a backup',restore,'primary'));dock.hidden=true;return}
+  if(view.name!=='home'&&!docById(view.id))view={name:'home'};
+  ({home:homeScreen,doc:docScreen,page:pageScreen})[view.name](head,main,dock)}
+
+function homeScreen(head,main,dock){
+  head.append(h('h1',null,'Misal Scanner'),btn('Menu',menu));
+  main.append(h('input',{id:'q',type:'search',placeholder:'Search name, village, khasra, words inside',value:query,oninput:e=>{query=e.target.value;renderList()}}));
+  const used=['All','Pending',...TYPES.filter(t=>db.docs.some(d=>d.type===t))];
+  main.append(h('div',{className:'chips'},used.map(t=>h('button',{type:'button',className:'chip',ariaPressed:String(filter===t),onclick:()=>{filter=t;render()}},t==='Pending'?'Pending ('+db.docs.filter(pending).length+')':t))));
+  main.append(h('div',{id:'list'}));renderList();
+  dock.append(btn('Import',()=>A.pick('')),btn('Scan',()=>A.scan(''),'primary'),btn('ID card',idCard))}
+const pending=d=>d.due&&!d.done;
+function renderList(){
+  const list=$('#list');if(!list)return;list.replaceChildren();
+  const words=query.toLowerCase().split(/\s+/).filter(Boolean);
+  let docs=db.docs.filter(d=>filter==='All'||(filter==='Pending'?pending(d):d.type===filter));
+  if(words.length)docs=docs.filter(d=>{const s=[d.title,d.type,d.village,d.tehsil,d.ref,d.khasra,d.parties,d.note,...d.pages.map(p=>p.t)].join(' ').toLowerCase();return words.every(w=>s.includes(w))});
+  docs.sort(filter==='Pending'?(a,b)=>a.due.localeCompare(b.due):(a,b)=>b.updated-a.updated);
+  if(!docs.length)list.append(h('div',{className:'empty'},db.docs.length?'Nothing matches.':'Press Scan and hold the phone over a page. It is captured by itself.'));
+  for(const d of docs){
+    const bits=[d.type,d.village,d.khasra&&'Kh. '+d.khasra].filter(Boolean).join(' · ');
+    list.append(h('button',{type:'button',className:'doc',onclick:()=>go({name:'doc',id:d.id})},
+      d.pages[0]?h('img',{src:img(d.pages[0].f),loading:'lazy',alt:''}):h('img',{alt:''}),
+      h('div',null,h('b',null,d.title),h('small',null,bits),h('small',null,d.pages.length+(d.pages.length===1?' page · ':' pages · ')+day(d.created)),
+        pending(d)?h('small',{className:'due'},(d.due<iso(Date.now())?'Overdue: ':'Due: ')+day(d.due+'T12:00')):null)))}}
+
+function docScreen(head,main,dock){
+  const d=docById(view.id);
+  head.append(btn('Back',window.goBack),h('h1',null,d.title),btn('Details',()=>details(d),'primary'));
+  if(d.due&&!d.done)main.append(h('p',{className:'due'},'Action due '+day(d.due+'T12:00')));
+  main.append(h('div',{className:'grid'},d.pages.map((p,i)=>{
+    const tile=h('div',{className:'pg'+(sel.has(p)?' sel':''),onclick:()=>go({name:'page',id:d.id,i})},h('img',{src:img(p.f),loading:'lazy',alt:'Page '+(i+1)}),h('i',null,String(i+1)),
+      h('u',{role:'checkbox',ariaLabel:'Select page '+(i+1),onclick:e=>{e.stopPropagation();sel.has(p)?sel.delete(p):sel.add(p);render()}},sel.has(p)?'✓':''));
+    return tile})));
+  if(!d.pages.length)main.append(h('p',{className:'empty'},'No pages in this document.'));
+  if(sel.size){
+    const chosen=d.pages.filter(p=>sel.has(p));
+    main.append(h('p',null,sel.size+' selected'),h('div',{className:'row'},
+      chosen.length===2?btn('Two on one sheet',()=>twoUp(d,chosen)):null,
+      btn('Move to new document',()=>{const n=newDoc(d.type);n.title=d.title+' (part)';n.pages=chosen;d.pages=d.pages.filter(p=>!sel.has(p));save(d);go({name:'doc',id:n.id})}),
+      btn('Delete',()=>ask('Delete '+chosen.length+' page(s)?','Delete',()=>{d.pages=d.pages.filter(p=>!chosen.includes(p));if(save(d))dropFiles(chosen.flatMap(pageFiles));sel.clear();render()}),'danger')));
   }else{
-    const lift=f==='light'?22:0,gain=f==='light'?1.18:1;
-    for(let i=0;i<n;i+=4)for(let k=0;k<3;k++)d[i+k]=clamp(((d[i+k]*gain+lift)-128)*cf+128+bri)}
-  x.putImageData(id,0,0);return out}
+    main.append(h('div',{className:'row'},btn('Add by scan',()=>A.scan(d.id)),btn('Add from files',()=>A.pick(d.id))),
+      h('div',{className:'row'},btn('Join another document',()=>joinSheet(d)),btn('Delete document',()=>ask('Delete "'+d.title+'" and all its pages?','Delete',()=>{db.docs=db.docs.filter(x=>x!==d);if(save())dropFiles(d.pages.flatMap(pageFiles));go({name:'home'})}),'danger')))}
+  dock.append(btn(sel.size?'Share selected':'Share / Export',()=>shareSheet(d,sel.size?d.pages.filter(p=>sel.has(p)):d.pages),'primary'))}
 
-/* ---------- pages ---------- */
-const FILTERS=[['orig','Original'],['magic','Magic color'],['light','Lighten'],['gray','Grayscale'],['bw','Black & white']];
-let pages=[],cur=-1,uid=0,mode='view',sig=null,placing=false;
-let dl=null,sample=null,sampleImg=false;
+async function twoUp(d,two){
+  try{const f=await call('image',JSON.stringify({op:'twoup',f:two[0].f,g:two[1].f}));
+    const at=d.pages.indexOf(two[0]);d.pages.splice(at,0,{f,o:f,t:'',l:[],r:false});d.pages=d.pages.filter(p=>!two.includes(p));
+    if(save(d))dropFiles(two.flatMap(pageFiles));sel.clear();render();readQueue()}
+  catch(e){toast(e.message)}}
 
-async function addPage(src,opts={}){
-  const corners=opts.corners||detect(src);
-  const p={id:++uid,src,corners,filter:opts.filter||'magic',bri:0,con:0,rot:0,sigs:[],text:'',fixed:!!opts.fixed,warped:null,out:null};
-  p.warped=warp(src,corners);pages.push(p);return p}
-function render(p){
-  if(!p.out){
-    const base=rotate(p.warped,p.rot),o=applyFilter(base,p.filter,p.bri,p.con),x=ctx(o);
-    for(const s of p.sigs){const w=s.w*o.width,h=w*s.img.height/s.img.width;x.drawImage(s.img,s.x*o.width-w/2,s.y*o.height-h/2,w,h)}
-    p.out=o}
-  return p.out}
-function invalidate(p,warped){p.out=null;if(warped)p.warped=warp(p.src,p.corners,p.fixed?[p.src.width,p.src.height]:null)}
+function pageScreen(head,main,dock){
+  const d=docById(view.id),p=d.pages[view.i];
+  if(!p){view={name:'doc',id:d.id};return render()}
+  const to=i=>{view.i=i;render()};
+  head.append(btn('Back',window.goBack),h('h1',null,'Page '+(view.i+1)+' of '+d.pages.length),
+    h('button',{type:'button',ariaLabel:'Previous page',disabled:!view.i,onclick:()=>to(view.i-1)},'‹'),
+    h('button',{type:'button',ariaLabel:'Next page',disabled:view.i===d.pages.length-1,onclick:()=>to(view.i+1)},'›'));
+  const pic=h('img',{id:'viewer',src:img(p.f),alt:'Page'});
+  main.append(h('div',{id:'holder'},pic));
+  if(view.signing){main.append(h('p',null,'Tap the page where the signature should go.'),h('div',{className:'row'},btn('Cancel',()=>{view.signing=false;render()})));
+    pic.onclick=e=>{const r=pic.getBoundingClientRect();view.signing=false;edit(d,p,'sign',{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height})};
+    dock.hidden=true;return}
+  main.append(h('div',{className:'chips'},[['orig','Original'],['light','Lighten'],['gray','Grey'],['bw','Black & white']].map(([k,l])=>h('button',{type:'button',className:'chip',onclick:()=>k==='orig'?revert(d,p):edit(d,p,k)},l))));
+  main.append(h('div',{className:'row'},btn('Turn left',()=>edit(d,p,'rotl')),btn('Turn right',()=>edit(d,p,'rotr')),btn('Sign',()=>{if(A.hasSignature()){view.signing=true;render()}else signSheet()}),btn('Text',()=>textSheet(d,p))),
+    h('div',{className:'row'},h('button',{type:'button',disabled:!view.i,onclick:()=>{[d.pages[view.i-1],d.pages[view.i]]=[p,d.pages[view.i-1]];save(d);to(view.i-1)}},'Move earlier'),
+      h('button',{type:'button',disabled:view.i===d.pages.length-1,onclick:()=>{[d.pages[view.i+1],d.pages[view.i]]=[p,d.pages[view.i+1]];save(d);to(view.i+1)}},'Move later'),
+      btn('Delete page',()=>ask('Delete this page?','Delete',()=>{d.pages.splice(view.i,1);if(save(d))dropFiles(pageFiles(p));go({name:'doc',id:d.id})}),'danger')));
+  dock.append(btn('Share this page',()=>shareSheet(d,[p]),'primary'))}
 
-/* ---------- library grid ---------- */
-function drawGrid(){
-  const g=$('#grid');g.replaceChildren();
-  $('#empty').hidden=pages.length>0;g.hidden=!pages.length;$('#exportBtn').disabled=!pages.length;
-  pages.forEach((p,i)=>{
-    const card=document.createElement('div');card.className='card';
-    const th=document.createElement('button');th.className='thumb';th.setAttribute('aria-label','Edit page '+(i+1));
-    const o=render(p);
-    const sc=300/Math.max(o.width,o.height),tc=mk(o.width*sc,o.height*sc);ctx(tc).drawImage(o,0,0,tc.width,tc.height);
-    th.append(tc);th.onclick=()=>openEditor(i);
-    const row=document.createElement('div');row.className='row';
-    row.innerHTML='<span class="n">Page '+(i+1)+'</span><span style="display:flex"></span>';
-    const box=row.lastChild;
-    const mkb=(ic,label,fn,dis)=>{const b=document.createElement('button');b.className='mini';b.setAttribute('aria-label',label);b.disabled=!!dis;if(dis)b.style.opacity=.3;
-      b.innerHTML='<svg class="ico"><use href="#i-'+ic+'"/></svg>';b.onclick=fn;box.append(b)};
-    mkb('left','Move earlier',()=>{[pages[i-1],pages[i]]=[pages[i],pages[i-1]];drawGrid()},i===0);
-    mkb('right','Move later',()=>{[pages[i+1],pages[i]]=[pages[i],pages[i+1]];drawGrid()},i===pages.length-1);
-    mkb('trash','Delete page',()=>{pages.splice(i,1);drawGrid()});
-    card.append(th,row);g.append(card)});
-}
-
-/* ---------- capture ---------- */
-async function ingest(files,openAfter){
-  const list=[...files].filter(f=>f.type.startsWith('image/')||/\.(heic|jpe?g|png|webp)$/i.test(f.name));
-  if(!list.length)return;
-  toast('Detecting edges…');let last=null;
-  for(const f of list){try{await tick();last=await addPage(await loadFile(f))}catch(e){toast('Could not read '+f.name)}}
-  drawGrid();
-  if(last&&openAfter&&list.length===1){openEditor(pages.indexOf(last));setMode('crop')}
-  else if(last)toast(list.length+' pages added');
-}
-$('#fileCam').onchange=e=>{ingest(e.target.files,true);e.target.value=''};
-$('#fileImp').onchange=e=>{ingest(e.target.files,false);e.target.value=''};
-$$('[data-act]').forEach(b=>b.onclick=()=>{
-  const a=b.dataset.act;
-  if(a==='scan')$('#fileCam').click();else if(a==='import')$('#fileImp').click();else startId()});
-
-/* ---------- ID card ---------- */
-let idStep=0,idImgs=[];
-function startId(){idStep=0;idImgs=[];idUi();$('#idSheet').hidden=false}
-function idUi(){
-  $('#idTitle').textContent=idStep?'ID card, back side':'ID card, front side';
-  $('#idMsg').textContent=idStep?'Now photograph the back of the card.':'Photograph the front of the card on a flat, dark surface. Both sides are placed on one page.'}
-$('#idShoot').onclick=()=>$('#fileId').click();
-$('#idCancel').onclick=()=>$('#idSheet').hidden=true;
-$('#fileId').onchange=async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
+let editing=false;
+async function edit(d,p,op,extra){
+  if(editing)return;editing=true;toast('Working…');
   try{
-    toast('Finding card…');await tick();
-    const src=await loadFile(f),card=warp(src,detect(src),[1000,630]);idImgs.push(card);
-    if(!idStep){idStep=1;idUi();return}
-    const page=mk(1240,1754),x=ctx(page);x.fillStyle='#fff';x.fillRect(0,0,1240,1754);
-    x.drawImage(idImgs[0],120,190,1000,630);x.drawImage(idImgs[1],120,940,1000,630);
-    x.strokeStyle='#bbb';x.lineWidth=2;x.strokeRect(120,190,1000,630);x.strokeRect(120,940,1000,630);
-    await addPage(page,{corners:[[0,0],[1,0],[1,1],[0,1]],filter:'orig',fixed:true});
-    $('#idSheet').hidden=true;drawGrid();toast('ID card page added')
-  }catch(err){toast('Could not read that photo')}};
+    const old=p.f,f=await call('image',JSON.stringify({op,f:old,...extra}));
+    p.f=f;if(op==='rotl'||op==='rotr'){p.r=false;p.t='';p.l=[]}
+    if(save(d)&&old!==p.o)dropFiles([old]);
+    render();readQueue()}
+  catch(e){toast(e.message);render()}finally{editing=false}}
+function revert(d,p){
+  if(p.f===p.o)return toast('This is already the original');
+  const old=p.f;p.f=p.o;p.r=false;p.t='';p.l=[];if(save(d))dropFiles([old]);render();readQueue()}
 
-/* ---------- editor ---------- */
-const stage=$('#stage');
-function fitSize(cw,ch){const r=stage.getBoundingClientRect(),m=16,s=Math.min((r.width-m)/cw,(r.height-m)/ch);return[Math.max(40,cw*s),Math.max(40,ch*s)]}
-function openEditor(i){cur=i;$('#editor').hidden=false;setMode('view')}
-function closeEditor(){$('#editor').hidden=true;mode='view';placing=false;drawGrid()}
-function setMode(m){mode=m;placing=false;show()}
-function show(){
-  const p=pages[cur];if(!p)return closeEditor();
-  $('#eTitle').textContent='Page '+(cur+1)+' of '+pages.length;
-  $('#ePrev').disabled=cur===0;$('#eNext').disabled=cur===pages.length-1;
-  const crop=mode==='crop';
-  $('#cropBar').hidden=!crop;$('#bar').hidden=crop;$('#filters').hidden=crop;$('#sliders').hidden=crop;
-  $('#hint').textContent=crop?'Drag the amber corners to the edges of the page.':placing?'Tap the page where the signature should go.':'';
-  $$('#filters .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.f===p.filter));
-  $('#bri').value=p.bri;$('#con').value=p.con;
-  stage.querySelectorAll('.cropwrap,canvas.view').forEach(e=>e.remove());
-  if(crop)showCrop(p);else showView(p);
-  syncUnsign();
-}
-function showView(p){
-  const o=render(p),[w,h]=fitSize(o.width,o.height),c=mk(o.width,o.height);ctx(c).drawImage(o,0,0);
-  c.className='view';c.style.width=w+'px';c.style.height=h+'px';c.style.cursor=placing?'crosshair':'default';
-  c.onclick=ev=>{if(!placing||!sig)return;const r=c.getBoundingClientRect();
-    p.sigs.push({img:sig,x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height,w:.28});placing=false;invalidate(p);show();toast('Signature placed')};
-  stage.append(c)}
-function showCrop(p){
-  const [w,h]=fitSize(p.src.width,p.src.height),wrap=document.createElement('div');wrap.className='cropwrap';
-  const c=mk(p.src.width,p.src.height);ctx(c).drawImage(p.src,0,0);c.style.width=w+'px';c.style.height=h+'px';
-  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 '+w+' '+h);
-  const poly=document.createElementNS(NS,'polygon');poly.setAttribute('fill','rgba(240,165,0,.14)');poly.setAttribute('stroke','var(--handle)');poly.setAttribute('stroke-width','2.5');
-  svg.append(poly);const hs=p.corners.map((_,i)=>{const g=document.createElementNS(NS,'g');g.style.cursor='grab';
-    g.innerHTML='<circle r="26" fill="transparent"/><circle r="11" fill="var(--handle)" stroke="#fff" stroke-width="2.5"/>';g.dataset.i=i;svg.append(g);return g});
-  const upd=()=>{poly.setAttribute('points',p.corners.map(q=>q[0]*w+','+q[1]*h).join(' '));
-    hs.forEach((g,i)=>g.setAttribute('transform','translate('+p.corners[i][0]*w+' '+p.corners[i][1]*h+')'))};
-  let drag=-1;
-  svg.addEventListener('pointerdown',e=>{const g=e.target.closest('g');if(!g)return;drag=+g.dataset.i;svg.setPointerCapture(e.pointerId);e.preventDefault()});
-  svg.addEventListener('pointermove',e=>{if(drag<0)return;const r=svg.getBoundingClientRect();
-    p.corners[drag]=[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))];upd()});
-  const end=()=>drag=-1;svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
-  wrap.append(c,svg);stage.append(wrap);upd()}
-$('#eBack').onclick=closeEditor;
-$('#ePrev').onclick=()=>{if(cur>0){cur--;setMode('view')}};
-$('#eNext').onclick=()=>{if(cur<pages.length-1){cur++;setMode('view')}};
-$('#bCrop').onclick=()=>setMode('crop');
-$('#cAuto').onclick=()=>{pages[cur].corners=detect(pages[cur].src);show()};
-$('#cFull').onclick=()=>{pages[cur].corners=[[0,0],[1,0],[1,1],[0,1]];show()};
-async function busy(fn){const b=$('#busy');b.hidden=false;await tick();try{await fn()}finally{b.hidden=true}}
-$('#cApply').onclick=()=>busy(()=>{const p=pages[cur];invalidate(p,true);p.sigs=[];mode='view';show()});
-$('#bRotL').onclick=()=>busy(()=>{const p=pages[cur];p.rot--;invalidate(p);show()});
-$('#bRotR').onclick=()=>busy(()=>{const p=pages[cur];p.rot++;invalidate(p);show()});
-const fb=$('#filters');FILTERS.forEach(([k,l])=>{const b=document.createElement('button');b.className='chip';b.dataset.f=k;b.textContent=l;b.setAttribute('aria-pressed','false');
-  b.onclick=()=>busy(()=>{const p=pages[cur];p.filter=k;invalidate(p);show()});fb.append(b)});
-let sT;['#bri','#con'].forEach(s=>$(s).oninput=()=>{clearTimeout(sT);sT=setTimeout(()=>{const p=pages[cur];p.bri=+$('#bri').value;p.con=+$('#con').value;invalidate(p);show()},120)});
-window.addEventListener('resize',()=>{if(!$('#editor').hidden)show()});
+/* ---------- sheets ---------- */
+function openSheet(...kids){$('#panel').replaceChildren(...kids.flat().filter(Boolean));$('#sheet').hidden=false;$('#panel').scrollTop=0}
+function closeSheet(){$('#sheet').hidden=true}
+$('#sheet').onclick=e=>{if(e.target.id==='sheet')closeSheet()};
+function ask(text,yes,fn){openSheet(h('h2',null,text),h('div',{className:'row'},btn('Cancel',closeSheet),btn(yes,()=>{closeSheet();fn()},'danger')))}
+const field=(label,el)=>h('div',null,h('label',null,label),el);
+const choose=(value,opts)=>h('select',null,opts.map(([v,l])=>h('option',{value:v,selected:v===value},l)));
 
-/* ---------- signature ---------- */
-const pad=$('#sigPad'),px=pad.getContext('2d');let drawing=false,inked=false;
-function padPos(e){const r=pad.getBoundingClientRect();return[(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height]}
-pad.addEventListener('pointerdown',e=>{drawing=true;inked=true;pad.setPointerCapture(e.pointerId);const[x,y]=padPos(e);px.strokeStyle='#14246b';px.lineWidth=6;px.lineCap=px.lineJoin='round';px.beginPath();px.moveTo(x,y);px.lineTo(x+.1,y+.1);px.stroke();e.preventDefault()});
-pad.addEventListener('pointermove',e=>{if(!drawing)return;const[x,y]=padPos(e);px.lineTo(x,y);px.stroke()});
-['pointerup','pointercancel'].forEach(t=>pad.addEventListener(t,()=>drawing=false));
-$('#sigClear').onclick=()=>{px.clearRect(0,0,pad.width,pad.height);inked=false};
-$('#bSign').onclick=()=>{if(sig){placing=true;show();return}$('#sigSheet').hidden=false};
-$('#sigUse').onclick=()=>{
-  if(!inked)return toast('Draw your signature first');
-  const d=px.getImageData(0,0,pad.width,pad.height).data;let x0=1e9,y0=1e9,x1=-1,y1=-1;
-  for(let y=0;y<pad.height;y++)for(let x=0;x<pad.width;x++)if(d[(y*pad.width+x)*4+3]>20){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
-  const m=8,c=mk(x1-x0+2*m,y1-y0+2*m);ctx(c).drawImage(pad,x0-m,y0-m,c.width,c.height,0,0,c.width,c.height);
-  sig=c;$('#sigSheet').hidden=true;placing=true;show()};
-function syncUnsign(){
-  let b=$('#bUnsign');const p=pages[cur];
-  if(!b){b=document.createElement('button');b.className='btn';b.id='bUnsign';b.textContent='Undo sign';
-    b.onclick=()=>busy(()=>{const q=pages[cur];q.sigs.pop();invalidate(q);show()});$('#bSign').after(b)}
-  b.hidden=!(p&&p.sigs.length)||mode==='crop'}
+function idCard(){openSheet(h('h2',null,'ID card on one sheet'),h('p',null,'Capture the front, press + to add the back, then Save. Both sides are placed on one page.'),h('div',{className:'row'},btn('Cancel',closeSheet),btn('Start',()=>{closeSheet();A.scan('id')},'primary')))}
 
-/* ---------- text (OCR) ---------- */
-function jpeg(c,q){return new Promise(r=>c.toBlob(r,'image/jpeg',q))}
-let ocrCtl=null;
-$('#bOcr').onclick=async()=>{
-  const p=pages[cur];$('#ocrSheet').hidden=false;$('#ocrOut').value=p.text||'';
-  if(p.text)return;
-  if(!sample||!sampleImg){$('#ocrOut').value='Text reading is not available in this view.';return}
-  $('#ocrOut').placeholder='Reading the page…';
-  ocrCtl=new AbortController();
-  try{
-    const o=render(p),s=Math.min(1,1800/Math.max(o.width,o.height)),c=mk(o.width*s,o.height*s);ctx(c).drawImage(o,0,0,c.width,c.height);
-    const r=await sample('This image is a scanned page. Transcribe all text exactly as written, in reading order, keeping line breaks and paragraphs. Use Markdown tables for tables. Output only the transcription with no commentary. If there is no readable text, reply: [no text found]',
-      {images:await jpeg(c,.9),modelTier:'default',signal:ocrCtl.signal,onText:({text})=>{$('#ocrOut').value=text}});
-    p.text=r.text
-  }catch(e){
-    if(e.code==='cancelled')return;
-    $('#ocrOut').value=e.text||'';$('#ocrOut').placeholder=e.code==='not_granted'?'Allow Claude for this page to read text.':e.code==='rate_limited'?'Too many requests. Try again in a minute.':'Could not read the page. Close this and try again.'}};
-$('#ocrCopy').onclick=async()=>{const t=$('#ocrOut');try{await navigator.clipboard.writeText(t.value);toast('Copied')}catch(e){t.select();toast('Press copy on the selected text')}};
-$$('[data-close]').forEach(b=>b.onclick=()=>{b.closest('.sheet').hidden=true;if(ocrCtl)ocrCtl.abort()});
-$('#ocrOut').addEventListener('input',e=>{if(pages[cur])pages[cur].text=e.target.value});
+function details(d){
+  const f={title:h('input',{value:d.title,maxLength:80}),type:choose(d.type,TYPES.map(t=>[t,t])),village:h('input',{value:d.village}),tehsil:h('input',{value:d.tehsil}),
+    ref:h('input',{value:d.ref}),khasra:h('input',{value:d.khasra}),parties:h('input',{value:d.parties,placeholder:'Applicant v. respondent'}),note:h('input',{value:d.note}),
+    due:h('input',{type:'date',value:d.due}),done:h('input',{type:'checkbox',checked:d.done})};
+  const read=()=>{for(const k in f)d[k]=k==='done'?f[k].checked:f[k].value.trim();d.title=d.title||'Untitled';save(d)};
+  openSheet(h('h2',null,'Details'),field('Name',f.title),h('div',{className:'two'},field('Type',f.type),field('Letter / case no.',f.ref),field('Village',f.village),field('Tehsil',f.tehsil),field('Khasra / survey no.',f.khasra),field('Action due on',f.due)),
+    field('Parties',f.parties),field('Note',f.note),h('label',{className:'check'},f.done,'Action completed'),
+    h('div',{className:'row'},btn('Add reminder to calendar',()=>{if(!f.due.value)return toast('Choose the due date first');read();A.calendar('Action due: '+d.title,Date.parse(d.due+'T00:00:00Z'))}),
+      btn('Save',()=>{read();closeSheet();render()},'primary')))}
 
-/* ---------- export ---------- */
-const seg=id=>[...$(id).querySelectorAll('button')].find(b=>b.getAttribute('aria-pressed')==='true').dataset.v;
-['#sizeSeg','#qualSeg'].forEach(id=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
-$('#exportBtn').onclick=()=>{$('#expInfo').textContent=pages.length+(pages.length===1?' page':' pages')+' ready';$('#exportSheet').hidden=false};
-const fname=ext=>($('#docname').value.trim()||'Scan').replace(/[^\p{L}\p{N} ._-]/gu,'')+'.'+ext;
-async function save(name,data){
-  if(!dl)return toast('Saving files is not available in this view');
-  try{await dl.save({filename:name,data});toast('Saved '+name)}
-  catch(e){if(e.code==='declined')return;toast(e.code==='host_unavailable'?'Open this page in a browser to save files':'Could not save the file')}}
-async function buildPdf(q,size){
-  const enc=new TextEncoder(),parts=[],off=[];let len=0;
-  const put=d=>{const u=typeof d==='string'?enc.encode(d):d;parts.push(u);len+=u.length};
-  put('%PDF-1.4\n');const n=pages.length;
-  off[1]=len;put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-  off[2]=len;put('2 0 obj\n<< /Type /Pages /Count '+n+' /Kids ['+pages.map((_,i)=>(3+3*i)+' 0 R').join(' ')+'] >>\nendobj\n');
-  for(let i=0;i<n;i++){
-    const c=render(pages[i]),bytes=new Uint8Array(await(await jpeg(c,q)).arrayBuffer());
-    let W,H;if(size==='fit'){W=c.width*.48;H=c.height*.48}else{[W,H]=size==='a4'?[595.28,841.89]:[612,792];if(c.width>c.height)[W,H]=[H,W]}
-    const s=Math.min(W/c.width,H/c.height),dw=c.width*s,dh=c.height*s,dx=(W-dw)/2,dy=(H-dh)/2;
-    const cont='q '+dw.toFixed(2)+' 0 0 '+dh.toFixed(2)+' '+dx.toFixed(2)+' '+dy.toFixed(2)+' cm /Im0 Do Q',pid=3+3*i;
-    off[pid]=len;put(pid+' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W.toFixed(2)+' '+H.toFixed(2)+'] /Resources << /XObject << /Im0 '+(pid+2)+' 0 R >> >> /Contents '+(pid+1)+' 0 R >>\nendobj\n');
-    off[pid+1]=len;put((pid+1)+' 0 obj\n<< /Length '+cont.length+' >>\nstream\n'+cont+'\nendstream\nendobj\n');
-    off[pid+2]=len;put((pid+2)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+c.width+' /Height '+c.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n');
-    put(bytes);put('\nendstream\nendobj\n')}
-  const total=3+3*n,xr=len;let x='xref\n0 '+total+'\n0000000000 65535 f \n';
-  for(let i=1;i<total;i++)x+=String(off[i]).padStart(10,'0')+' 00000 n \n';
-  put(x+'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF');
-  return new Blob(parts,{type:'application/pdf'})}
-$('#xPdf').onclick=()=>{const b=$('#xPdf');b.disabled=true;toast('Building PDF…');tick().then(async()=>{try{await save(fname('pdf'),await buildPdf(+seg('#qualSeg'),seg('#sizeSeg')))}finally{b.disabled=false}})};
-$('#xJpg').onclick=async()=>{const p=pages[cur>=0?cur:0];if(!p)return;await save(fname('jpg').replace('.jpg','')+' page '+(pages.indexOf(p)+1)+'.jpg',await jpeg(render(p),+seg('#qualSeg')))};
-$('#xTxt').onclick=async()=>{const t=pages.map((p,i)=>p.text?'--- Page '+(i+1)+' ---\n'+p.text:'').filter(Boolean).join('\n\n');
-  if(!t)return toast('Open a page and tap Text first');await save(fname('txt'),t)};
+function joinSheet(d){
+  const others=db.docs.filter(x=>x!==d);
+  openSheet(h('h2',null,'Join which document to the end of this one?'),others.length?others.map(x=>h('button',{type:'button',className:'doc',onclick:()=>{d.pages.push(...x.pages);db.docs=db.docs.filter(y=>y!==x);save(d);closeSheet();render()}},h('div',null,h('b',null,x.title),h('small',null,x.pages.length+' page(s) · '+day(x.created))))):h('p',null,'There is no other document.'),h('div',{className:'row'},btn('Cancel',closeSheet)))}
 
-/* ---------- capabilities ---------- */
-(async()=>{
-  try{
-    if(window.Android){
-      dl={save:({filename,data})=>new Promise((ok,no)=>{
-        const blob=data instanceof Blob?data:new Blob([data]),fr=new FileReader();
-        fr.onload=()=>{const good=window.Android.saveFile(filename,String(fr.result).split(',')[1]);good?ok({status:'saved'}):no({code:'unavailable'})};
-        fr.onerror=()=>no({code:'unavailable'});fr.readAsDataURL(blob)})};
-      $('#bOcr').hidden=true;return}
-    const c=window.claude;if(!c)return;
-    dl=await c.use('downloads').catch(()=>null);
-    sample=await c.use('sample').catch(()=>null);
-    if(sample){const l=await sample.limits().catch(()=>null);sampleImg=!!(l&&l.images)}
-    if(!sampleImg)$('#bOcr').hidden=true;
-  }catch(e){}
-})();
-drawGrid();
-})();
-</script>
+const prefsKey='shareOpt';
+function shareSheet(d,pages){
+  if(!pages.length)return toast('There are no pages to share');
+  let last={};try{last=JSON.parse(localStorage.getItem(prefsKey))||{}}catch(e){}
+  const name=h('input',{value:d.title,maxLength:80});
+  const kind=choose(last.kind||'pdf',[['pdf','PDF (searchable)'],['jpg','JPG pictures'],['png','PNG pictures'],['zip','ZIP of pictures'],['docx','Word (text only)'],['txt','Text file']]);
+  const max=choose(last.max||'0',[['0','Best quality'],['5000000','Under 5 MB'],['2000000','Under 2 MB'],['1000000','Under 1 MB'],['500000','Under 500 KB']]);
+  const size=choose(last.size||'a4',[['a4','A4'],['legal','Legal'],['letter','Letter'],['fit','Same as scan']]);
+  const numbers=h('input',{type:'checkbox',checked:!!last.numbers});
+  const mark=h('input',{placeholder:'e.g. For official use only',maxLength:60});
+  const stamp=h('input',{placeholder:'e.g. Received on '+day(Date.now()),maxLength:60});
+  const pdfBox=h('div',{className:'two'},field('File size',max),field('Paper',size));
+  const extras=h('div',null,h('label',{className:'check'},numbers,'Page numbers'),field('Watermark across pages',mark),field('Stamp on first page',stamp));
+  const sync=()=>{pdfBox.hidden=kind.value!=='pdf';extras.hidden=kind.value==='docx'||kind.value==='txt'};kind.onchange=sync;sync();
+  const run=async(action,buttons)=>{
+    const k=kind.value,isText=k==='docx'||k==='txt';
+    if(isText){
+      if(pages.some(p=>!p.r))return toast('Still reading the text. Try again in a moment.');
+      if(!pages.some(p=>p.t.trim()))return toast('No readable text was found. Urdu and handwriting are not read.')}
+    if(action==='print'&&k!=='pdf')return toast('Choose PDF to print');
+    try{localStorage.setItem(prefsKey,JSON.stringify({kind:k,max:max.value,size:size.value,numbers:numbers.checked}))}catch(e){}
+    buttons.forEach(b=>b.disabled=true);toast('Preparing…');
+    try{
+      const bytes=+await call('output',JSON.stringify({kind:k,action,name:name.value,pages:pages.map(p=>({f:p.f,t:p.t,l:p.l})),text:pages.map(p=>p.t).join('\n\n'),
+        opt:{maxBytes:+max.value,size:size.value,numbers:numbers.checked,watermark:mark.value,stamp:stamp.value}}));
+      const sz=bytes>1e6?(bytes/1e6).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1000))+' KB';
+      if(action==='save'){closeSheet();toast('Saved in Downloads / Misal Scanner ('+sz+')')}else toast('Ready ('+sz+')')}
+    catch(e){toast(e.message)}
+    finally{buttons.forEach(b=>b.disabled=false)}};
+  const acts=[];
+  acts.push(btn('Share',()=>run('share',acts),'primary'),btn('Save to phone',()=>run('save',acts)),btn('Print',()=>run('print',acts)));
+  openSheet(h('h2',null,'Share '+pages.length+(pages.length===1?' page':' pages')),field('File name',name),field('Format',kind),pdfBox,extras,h('div',{className:'row'},acts),h('div',{className:'row'},btn('Close',closeSheet)))}
 
-</body></html>
+function textSheet(d,p){
+  const t=h('textarea',{value:p.t,placeholder:p.r?'No readable text found. Urdu and handwriting are not read.':'Still reading this page…'});
+  const keep=()=>{if(t.value!==p.t){p.t=t.value;p.r=true;save(d)}};
+  openSheet(h('h2',null,'Text on this page'),t,h('div',{className:'row'},btn('Copy',()=>{A.copyText(t.value);toast('Copied')}),btn('Share text',()=>{keep();A.shareText(t.value)}),btn('Done',()=>{keep();closeSheet()},'primary')),
+    h('small',null,'Check names, figures and khasra numbers against the page before relying on them.'))}
+
+function signSheet(){
+  const c=h('canvas',{width:750,height:300}),x=c.getContext('2d');let on=false,ink=false;
+  const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+  c.onpointerdown=e=>{on=ink=true;c.setPointerCapture(e.pointerId);x.strokeStyle='#14246b';x.lineWidth=5;x.lineCap=x.lineJoin='round';x.beginPath();x.moveTo(...at(e));e.preventDefault()};
+  c.onpointermove=e=>{if(on){x.lineTo(...at(e));x.stroke()}};c.onpointerup=c.onpointercancel=()=>on=false;
+  openSheet(h('h2',null,'Draw your signature'),c,h('div',{className:'row'},btn('Clear',()=>{x.clearRect(0,0,c.width,c.height);ink=false}),btn('Cancel',closeSheet),
+    btn('Save',()=>{if(!ink)return toast('Draw your signature first');if(!A.saveSignature(c.toDataURL('image/png').split(',')[1]))return toast('Could not save');closeSheet();if(view.name==='page'){view.signing=true;render()}else toast('Signature saved')},'primary')))}
+
+/* ---------- menu, register, backup ---------- */
+function menu(){
+  const lock=h('input',{type:'checkbox',checked:A.getLock(),onchange:e=>{if(!A.setLock(e.target.checked)){e.target.checked=false;toast('Set a screen lock on your phone first')}}});
+  openSheet(h('h2',null,'Menu'),h('label',{className:'check'},lock,'Lock with phone PIN or fingerprint'),
+    h('div',{className:'row'},btn('My signature',signSheet)),
+    h('div',{className:'row'},btn('Share register of documents (Excel)',register)),
+    h('div',{className:'row'},btn('Back up and share',()=>backup('share')),btn('Back up to phone',()=>backup('save'))),
+    h('div',{className:'row'},btn('Restore a backup',restore)),
+    h('p',null,h('small',null,'Documents are kept on this phone. A backup is not password protected, so keep it somewhere safe. Uninstalling the app erases its documents.')),
+    h('div',{className:'row'},btn('Close',closeSheet)))}
+const cell=v=>{v=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
+async function register(){
+  if(!db.docs.length)return toast('No documents yet');
+  const rows=[['S.No','Date','Name','Type','Letter / case no.','Village','Tehsil','Khasra','Parties','Pages','Action due','Completed','Note']];
+  [...db.docs].sort((a,b)=>a.created-b.created).forEach((d,i)=>rows.push([i+1,iso(d.created),d.title,d.type,d.ref,d.village,d.tehsil,d.khasra,d.parties,d.pages.length,d.due,d.done?'Yes':'',d.note]));
+  try{await call('output',JSON.stringify({kind:'csv',action:'share',name:'Scan register '+iso(Date.now()),text:rows.map(r=>r.map(cell).join(',')).join('\r\n')}))}catch(e){toast(e.message)}}
+async function backup(action){
+  toast('Preparing backup…');
+  try{save();await call('output',JSON.stringify({kind:'backup',action,name:'Misal backup '+iso(Date.now())}));if(action==='save')toast('Backup saved in Downloads / Misal Scanner')}catch(e){toast(e.message)}}
+async function restore(){
+  try{const j=JSON.parse(await call('restoreBackup'));if(!Array.isArray(j.docs))throw new Error('This backup cannot be read');
+    broken=false;const have=new Set(db.docs.map(d=>d.id)),add=j.docs.filter(d=>!have.has(d.id));db.docs.push(...add);save();closeSheet();go({name:'home'});toast(add.length+' document(s) restored')}
+  catch(e){toast(e.message)}}
+
+load();render();window.inbox();
+</script></body></html>
