@@ -45,6 +45,8 @@ label{display:block;font-size:12px;color:var(--mut);margin:10px 0 3px}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:14px;z-index:40;max-width:92%;width:max-content;text-align:center}
 canvas{width:100%;aspect-ratio:5/2;background:#fff;border:1px dashed var(--line);border-radius:10px;touch-action:none}
 textarea{min-height:200px}
+.doc.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.bar{display:flex;gap:8px;align-items:center}.bar input{flex:1}.bar select{width:auto}
 [hidden]{display:none!important}
 </style></head><body>
 <header id="head"></header>
@@ -57,7 +59,8 @@ textarea{min-height:200px}
 const A=window.Android, $=s=>document.querySelector(s);
 const TYPES=['General','Order','Mutation','Jamabandi / Record','Court case','Application','Correspondence','Report','Receipt','ID card','Personal'];
 let db={docs:[]}, broken=false;
-let view={name:'home'}, query='', filter='All', sel=new Set();
+let view={name:'home'}, query='', filter='All', sel=new Set(), sort='new', docSel=null;
+const sorters={new:(a,b)=>b.updated-a.updated,old:(a,b)=>a.created-b.created,name:(a,b)=>a.title.localeCompare(b.title)};
 
 /* ---------- small helpers ---------- */
 function h(tag,props,...kids){
@@ -74,7 +77,16 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const day=t=>new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
 const iso=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const img=f=>'https://app.local/'+f;
+const thumb=f=>img(f)+'?w=320';
 const docById=id=>db.docs.find(d=>d.id===id);
+const live=()=>db.docs.filter(d=>!d.del);
+const resetText=p=>{p.r=false;p.t='';p.l=[]};
+/* Documents stay in Trash for 30 days, then their files are removed. */
+function purge(){
+  const cut=Date.now()-30*864e5,gone=db.docs.filter(d=>d.del&&d.del<cut);
+  if(!gone.length)return;
+  db.docs=db.docs.filter(d=>!gone.includes(d));
+  if(save())dropFiles(gone.flatMap(d=>d.pages.flatMap(pageFiles)))}
 
 function load(){
   const raw=A.loadIndex();
@@ -141,8 +153,12 @@ function suggest(d){
 /* ---------- screens ---------- */
 function go(v){view=v;sel.clear();render();window.scrollTo(0,0)}
 window.goBack=()=>{
+  if(zoomEl){closeZoom();return true}
   if(!$('#sheet').hidden){closeSheet();return true}
+  if(docSel){docSel=null;render();return true}
   if(sel.size){sel.clear();render();return true}
+  if(view.name==='annot'&&view.dirty){ask('Discard your marks on this page?','Discard',()=>go({name:'page',id:view.id,i:view.i}));return true}
+  if(view.name==='crop'||view.name==='annot'){go({name:'page',id:view.id,i:view.i});return true}
   if(view.name==='page'){go({name:'doc',id:view.id});return true}
   if(view.name!=='home'){go({name:'home'});return true}
   return false};
@@ -150,37 +166,75 @@ function render(){
   const head=$('#head'),main=$('#main'),dock=$('#dock');
   head.replaceChildren();main.replaceChildren();dock.replaceChildren();dock.hidden=false;
   if(broken){head.append(h('h1',null,'Misal Scanner'));main.append(h('p',{className:'empty'},'The document list could not be read. Nothing has been changed or deleted. Restore a backup or ask for help before scanning again.'),btn('Restore a backup',restore,'primary'));dock.hidden=true;return}
-  if(view.name!=='home'&&!docById(view.id))view={name:'home'};
-  ({home:homeScreen,doc:docScreen,page:pageScreen})[view.name](head,main,dock)}
+  if(view.name!=='home'&&view.name!=='trash'){const dd=docById(view.id);if(!dd||dd.del)view={name:'home'}}
+  ({home:homeScreen,doc:docScreen,page:pageScreen,crop:cropScreen,annot:annotScreen,trash:trashScreen})[view.name](head,main,dock)}
 
 function homeScreen(head,main,dock){
-  head.append(h('h1',null,'Misal Scanner'),btn('Menu',menu));
-  main.append(h('input',{id:'q',type:'search',placeholder:'Search name, village, khasra, words inside',value:query,oninput:e=>{query=e.target.value;renderList()}}));
-  const used=['All','Pending',...TYPES.filter(t=>db.docs.some(d=>d.type===t))];
-  main.append(h('div',{className:'chips'},used.map(t=>h('button',{type:'button',className:'chip',ariaPressed:String(filter===t),onclick:()=>{filter=t;render()}},t==='Pending'?'Pending ('+db.docs.filter(pending).length+')':t))));
+  if(docSel)head.append(btn('Cancel',()=>{docSel=null;render()}),h('h1',{id:'selt'},docSel.size+' selected'));
+  else head.append(h('h1',null,'Misal Scanner'),btn('Select',()=>{docSel=new Set();render()}),btn('Menu',menu));
+  const order=choose(sort,[['new','Newest'],['old','Oldest'],['name','A to Z']]);
+  order.onchange=()=>{sort=order.value;renderList()};
+  main.append(h('div',{className:'bar'},h('input',{id:'q',type:'search',placeholder:'Search name, village, khasra, words inside',value:query,oninput:e=>{query=e.target.value;renderList()}}),order));
+  const used=['All','Pending',...TYPES.filter(t=>live().some(d=>d.type===t))];
+  main.append(h('div',{className:'chips'},used.map(t=>h('button',{type:'button',className:'chip',ariaPressed:String(filter===t),onclick:()=>{filter=t;render()}},t==='Pending'?'Pending ('+live().filter(pending).length+')':t))));
   main.append(h('div',{id:'list'}));renderList();
-  dock.append(btn('Import',()=>A.pick('')),btn('Scan',()=>A.scan(''),'primary'),btn('ID card',idCard))}
+  if(docSel)dock.append(btn('Share',selShare,'primary'),btn('Merge',selMerge),btn('Type',selType),btn('Delete',selDelete,'danger'));
+  else dock.append(btn('Import',()=>A.pick('')),btn('Scan',()=>A.scan(''),'primary'),btn('ID card',idCard),btn('QR code',()=>A.qr()))}
 const pending=d=>d.due&&!d.done;
 function renderList(){
   const list=$('#list');if(!list)return;list.replaceChildren();
   const words=query.toLowerCase().split(/\s+/).filter(Boolean);
-  let docs=db.docs.filter(d=>filter==='All'||(filter==='Pending'?pending(d):d.type===filter));
+  let docs=live().filter(d=>filter==='All'||(filter==='Pending'?pending(d):d.type===filter));
   if(words.length)docs=docs.filter(d=>{const s=[d.title,d.type,d.village,d.tehsil,d.ref,d.khasra,d.parties,d.note,...d.pages.map(p=>p.t)].join(' ').toLowerCase();return words.every(w=>s.includes(w))});
-  docs.sort(filter==='Pending'?(a,b)=>a.due.localeCompare(b.due):(a,b)=>b.updated-a.updated);
-  if(!docs.length)list.append(h('div',{className:'empty'},db.docs.length?'Nothing matches.':'Press Scan and hold the phone over a page. It is captured by itself.'));
+  docs.sort(filter==='Pending'?(a,b)=>a.due.localeCompare(b.due):sorters[sort]);
+  if(!docs.length)list.append(h('div',{className:'empty'},live().length?'Nothing matches.':'Press Scan and hold the phone over a page. It is captured by itself.'));
   for(const d of docs){
     const bits=[d.type,d.village,d.khasra&&'Kh. '+d.khasra].filter(Boolean).join(' · ');
-    list.append(h('button',{type:'button',className:'doc',onclick:()=>go({name:'doc',id:d.id})},
-      d.pages[0]?h('img',{src:img(d.pages[0].f),loading:'lazy',alt:''}):h('img',{alt:''}),
-      h('div',null,h('b',null,d.title),h('small',null,bits),h('small',null,d.pages.length+(d.pages.length===1?' page · ':' pages · ')+day(d.created)),
+    const on=!!docSel&&docSel.has(d.id);
+    const open=()=>{
+      if(!docSel)return go({name:'doc',id:d.id});
+      on?docSel.delete(d.id):docSel.add(d.id);renderList();const t=$('#selt');if(t)t.textContent=docSel.size+' selected'};
+    list.append(h('button',{type:'button',className:'doc'+(on?' on':''),onclick:open},
+      d.pages[0]?h('img',{src:thumb(d.pages[0].f),loading:'lazy',alt:''}):h('img',{alt:''}),
+      h('div',null,h('b',null,(on?'✓ ':'')+d.title),h('small',null,bits),h('small',null,d.pages.length+(d.pages.length===1?' page · ':' pages · ')+day(d.created)),
         pending(d)?h('small',{className:'due'},(d.due<iso(Date.now())?'Overdue: ':'Due: ')+day(d.due+'T12:00')):null)))}}
+
+const picked=()=>[...docSel].map(docById).filter(Boolean);
+function selShare(){
+  const ds=picked();if(!ds.length)return toast('Select documents first');
+  shareSheet({title:ds.length===1?ds[0].title:'Documents '+iso(Date.now())},ds.flatMap(d=>d.pages))}
+function selMerge(){
+  const ds=picked();if(ds.length<2)return toast('Select two or more documents');
+  ask('Join '+ds.length+' documents into "'+ds[0].title+'"?','Join',()=>{
+    for(const x of ds.slice(1)){ds[0].pages.push(...x.pages);db.docs=db.docs.filter(y=>y!==x)}
+    save(ds[0]);docSel=null;render();toast('Documents joined')})}
+function selType(){
+  const ds=picked();if(!ds.length)return toast('Select documents first');
+  const t=choose('General',TYPES.map(x=>[x,x]));
+  openSheet(h('h2',null,'Type for '+ds.length+' document(s)'),t,h('div',{className:'row'},btn('Cancel',closeSheet),btn('Apply',()=>{ds.forEach(d=>d.type=t.value);save();closeSheet();docSel=null;render()},'primary')))}
+function selDelete(){
+  const ds=picked();if(!ds.length)return toast('Select documents first');
+  ask('Move '+ds.length+' document(s) to Trash?','Move to Trash',()=>{ds.forEach(d=>d.del=Date.now());save();docSel=null;render();toast('Moved to Trash. Menu, then Trash, brings them back.')})}
+
+function trashScreen(head,main,dock){
+  head.append(btn('Back',window.goBack),h('h1',null,'Trash'));
+  const t=db.docs.filter(d=>d.del).sort((a,b)=>b.del-a.del);
+  main.append(h('p',null,h('small',null,'Deleted documents stay here for 30 days and are then removed for good.')));
+  if(!t.length)main.append(h('div',{className:'empty'},'Trash is empty.'));
+  for(const d of t)main.append(h('div',{className:'doc'},
+    d.pages[0]?h('img',{src:thumb(d.pages[0].f),alt:''}):h('img',{alt:''}),
+    h('div',null,h('b',null,d.title),h('small',null,d.pages.length+' page(s) · deleted '+day(d.del)),
+      h('div',{className:'row'},btn('Restore',()=>{delete d.del;save(d);render()}),
+        btn('Delete for good',()=>ask('Delete "'+d.title+'" for good? This cannot be undone.','Delete',()=>{db.docs=db.docs.filter(x=>x!==d);if(save())dropFiles(d.pages.flatMap(pageFiles));render()}),'danger')))));
+  if(t.length)dock.append(btn('Empty Trash',()=>ask('Delete all '+t.length+' document(s) in Trash for good?','Delete all',()=>{db.docs=db.docs.filter(d=>!d.del);if(save())dropFiles(t.flatMap(d=>d.pages.flatMap(pageFiles)));render()}),'danger'));
+  else dock.hidden=true}
 
 function docScreen(head,main,dock){
   const d=docById(view.id);
   head.append(btn('Back',window.goBack),h('h1',null,d.title),btn('Details',()=>details(d),'primary'));
   if(d.due&&!d.done)main.append(h('p',{className:'due'},'Action due '+day(d.due+'T12:00')));
   main.append(h('div',{className:'grid'},d.pages.map((p,i)=>{
-    const tile=h('div',{className:'pg'+(sel.has(p)?' sel':''),onclick:()=>go({name:'page',id:d.id,i})},h('img',{src:img(p.f),loading:'lazy',alt:'Page '+(i+1)}),h('i',null,String(i+1)),
+    const tile=h('div',{className:'pg'+(sel.has(p)?' sel':''),onclick:()=>go({name:'page',id:d.id,i})},h('img',{src:thumb(p.f),loading:'lazy',alt:'Page '+(i+1)}),h('i',null,String(i+1)),
       h('u',{role:'checkbox',ariaLabel:'Select page '+(i+1),onclick:e=>{e.stopPropagation();sel.has(p)?sel.delete(p):sel.add(p);render()}},sel.has(p)?'✓':''));
     return tile})));
   if(!d.pages.length)main.append(h('p',{className:'empty'},'No pages in this document.'));
@@ -192,7 +246,8 @@ function docScreen(head,main,dock){
       btn('Delete',()=>ask('Delete '+chosen.length+' page(s)?','Delete',()=>{d.pages=d.pages.filter(p=>!chosen.includes(p));if(save(d))dropFiles(chosen.flatMap(pageFiles));sel.clear();render()}),'danger')));
   }else{
     main.append(h('div',{className:'row'},btn('Add by scan',()=>A.scan(d.id)),btn('Add from files',()=>A.pick(d.id))),
-      h('div',{className:'row'},btn('Join another document',()=>joinSheet(d)),btn('Delete document',()=>ask('Delete "'+d.title+'" and all its pages?','Delete',()=>{db.docs=db.docs.filter(x=>x!==d);if(save())dropFiles(d.pages.flatMap(pageFiles));go({name:'home'})}),'danger')))}
+      h('div',{className:'row'},btn('Join another document',()=>joinSheet(d)),btn('Text of all pages',()=>allText(d))),
+      h('div',{className:'row'},btn('Move to Trash',()=>ask('Move "'+d.title+'" to Trash? You can bring it back for 30 days.','Move to Trash',()=>{d.del=Date.now();save(d);go({name:'home'});toast('Moved to Trash')}),'danger')))}
   dock.append(btn(sel.size?'Share selected':'Share / Export',()=>shareSheet(d,sel.size?d.pages.filter(p=>sel.has(p)):d.pages),'primary'))}
 
 async function twoUp(d,two){
@@ -213,25 +268,164 @@ function pageScreen(head,main,dock){
   if(view.signing){main.append(h('p',null,'Tap the page where the signature should go.'),h('div',{className:'row'},btn('Cancel',()=>{view.signing=false;render()})));
     pic.onclick=e=>{const r=pic.getBoundingClientRect();view.signing=false;edit(d,p,'sign',{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height})};
     dock.hidden=true;return}
-  main.append(h('div',{className:'chips'},[['orig','Original'],['light','Lighten'],['gray','Grey'],['bw','Black & white']].map(([k,l])=>h('button',{type:'button',className:'chip',onclick:()=>k==='orig'?revert(d,p):edit(d,p,k)},l))));
-  main.append(h('div',{className:'row'},btn('Turn left',()=>edit(d,p,'rotl')),btn('Turn right',()=>edit(d,p,'rotr')),btn('Sign',()=>{if(A.hasSignature()){view.signing=true;render()}else signSheet()}),btn('Text',()=>textSheet(d,p))),
+  pic.onclick=()=>zoom(p);
+  main.append(h('div',{className:'chips'},FILTERS.map(([k,l])=>h('button',{type:'button',className:'chip',onclick:()=>k==='orig'?revert(d,p):edit(d,p,k)},l))));
+  main.append(h('div',{className:'row'},btn('Crop',()=>go({name:'crop',id:d.id,i:view.i})),btn('Mark up',()=>go({name:'annot',id:d.id,i:view.i})),btn('Zoom',()=>zoom(p))),
+    h('div',{className:'row'},btn('Turn left',()=>edit(d,p,'rotl')),btn('Turn right',()=>edit(d,p,'rotr')),btn('Sign',()=>{if(A.hasSignature()){view.signing=true;render()}else signSheet()}),btn('Text',()=>textSheet(d,p))),
     h('div',{className:'row'},h('button',{type:'button',disabled:!view.i,onclick:()=>{[d.pages[view.i-1],d.pages[view.i]]=[p,d.pages[view.i-1]];save(d);to(view.i-1)}},'Move earlier'),
       h('button',{type:'button',disabled:view.i===d.pages.length-1,onclick:()=>{[d.pages[view.i+1],d.pages[view.i]]=[p,d.pages[view.i+1]];save(d);to(view.i+1)}},'Move later'),
       btn('Delete page',()=>ask('Delete this page?','Delete',()=>{d.pages.splice(view.i,1);if(save(d))dropFiles(pageFiles(p));go({name:'doc',id:d.id})}),'danger')));
   dock.append(btn('Share this page',()=>shareSheet(d,[p]),'primary'))}
 
+const FILTERS=[['orig','Original'],['auto','Auto'],['magic','Magic colour'],['bw','Clean B&W'],['gray','Grey'],['light','Lighten'],['sharp','Sharpen'],['br+','Brighter'],['br-','Darker'],['ct+','More contrast'],['ct-','Less contrast']];
 let editing=false;
 async function edit(d,p,op,extra){
   if(editing)return;editing=true;toast('Working…');
   try{
     const old=p.f,f=await call('image',JSON.stringify({op,f:old,...extra}));
-    p.f=f;if(op==='rotl'||op==='rotr'){p.r=false;p.t='';p.l=[]}
+    p.f=f;if(op==='rotl'||op==='rotr'||op==='crop')resetText(p)
     if(save(d)&&old!==p.o)dropFiles([old]);
     render();readQueue()}
   catch(e){toast(e.message);render()}finally{editing=false}}
 function revert(d,p){
   if(p.f===p.o)return toast('This is already the original');
-  const old=p.f;p.f=p.o;p.r=false;p.t='';p.l=[];if(save(d))dropFiles([old]);render();readQueue()}
+  const old=p.f;p.f=p.o;resetText(p);if(save(d))dropFiles([old]);render();readQueue()}
+
+/* ---------- crop ---------- */
+const NS='http://www.w3.org/2000/svg';
+function cropScreen(head,main,dock){
+  const d=docById(view.id),p=d.pages[view.i];
+  if(!p){view={name:'doc',id:d.id};return render()}
+  head.append(btn('Back',window.goBack),h('h1',null,'Crop page '+(view.i+1)));
+  const pts=[[.03,.03],[.97,.03],[.97,.97],[.03,.97]];view.pts=pts;
+  const pic=h('img',{src:img(p.f),alt:'Page',draggable:false,style:'display:block;max-width:100%;max-height:62vh'});
+  const svg=document.createElementNS(NS,'svg'),poly=document.createElementNS(NS,'polygon');
+  svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('style','position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none');
+  poly.setAttribute('fill','rgba(53,189,166,.2)');poly.setAttribute('stroke','#35bda6');poly.setAttribute('stroke-width','2');poly.setAttribute('vector-effect','non-scaling-stroke');
+  svg.append(poly);
+  const handles=pts.map(pt=>{
+    const el=h('div',{style:'position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(53,189,166,.5);border:3px solid #fff;touch-action:none'});
+    el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);e.preventDefault()};
+    el.onpointermove=e=>{if(!el.hasPointerCapture(e.pointerId))return;const r=pic.getBoundingClientRect();
+      pt[0]=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));pt[1]=Math.min(1,Math.max(0,(e.clientY-r.top)/r.height));draw()};
+    return el});
+  const draw=()=>{poly.setAttribute('points',pts.map(q=>q[0]*100+','+q[1]*100).join(' '));handles.forEach((el,i)=>{el.style.left=pts[i][0]*100+'%';el.style.top=pts[i][1]*100+'%'})};
+  const box=h('div',{style:'position:relative;display:inline-block;max-width:100%;touch-action:none;user-select:none'},pic,svg,...handles);
+  main.append(h('p',null,h('small',null,'Drag the four circles to the corners of the page, then press Cut out. The page is straightened.')),h('div',{style:'text-align:center'},box));
+  draw();
+  const detect=async quiet=>{
+    try{const r=JSON.parse(await call('image',JSON.stringify({op:'detect',f:p.f})));
+      if(view.pts!==pts)return;for(let i=0;i<4;i++){pts[i][0]=r[2*i];pts[i][1]=r[2*i+1]}draw();if(!quiet)toast('Edges found. Adjust if needed.')}
+    catch(e){if(!quiet)toast(e.message)}};
+  main.append(h('div',{className:'row'},btn('Find edges',()=>detect(false)),btn('Whole page',()=>{[[.03,.03],[.97,.03],[.97,.97],[.03,.97]].forEach((q,i)=>{pts[i][0]=q[0];pts[i][1]=q[1]});draw()})));
+  detect(true);
+  dock.append(btn('Cancel',window.goBack),btn('Cut out',()=>{
+    const i=view.i,flat=pts.flat();
+    view={name:'page',id:d.id,i};edit(d,p,'crop',{pts:flat})},'primary'))}
+
+/* ---------- mark up: pen, highlighter, text, black-out ---------- */
+function annotScreen(head,main,dock){
+  const d=docById(view.id),p=d.pages[view.i];
+  if(!p){view={name:'doc',id:d.id};return render()}
+  dock.hidden=true;
+  const ops=[],cols={pen:'#c8102e',hl:'#ffd400',txt:'#111111'},colors=['#c8102e','#0b3d91','#111111','#1b7f3b','#ffd400'];
+  let tool='pen',cur=null,ready=false,S=1;
+  const cv=h('canvas',{style:'width:100%;height:auto;aspect-ratio:auto;border:0;border-radius:10px;touch-action:none'}),ctx=cv.getContext('2d'),im=new Image();
+  const dirty=()=>{view.dirty=ops.length>0};
+  const seg=(o,i)=>{const a=o.pts[i-1],b=o.pts[i];ctx.lineWidth=o.w*(.4+b[2]*1.2);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()};
+  const drawOp=o=>{
+    if(o.t==='box'){ctx.fillStyle='#000';ctx.fillRect(o.x,o.y,o.w,o.h);return}
+    if(o.t==='txt'){ctx.fillStyle=o.c;ctx.font='600 '+o.s+'px system-ui,sans-serif';ctx.textBaseline='top';o.text.split('\n').forEach((ln,i)=>ctx.fillText(ln,o.x,o.y+i*o.s*1.2));return}
+    ctx.strokeStyle=o.c;ctx.lineCap=ctx.lineJoin='round';
+    if(o.t==='hl'){ctx.globalCompositeOperation='multiply';ctx.lineWidth=o.w;ctx.beginPath();o.pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.stroke();ctx.globalCompositeOperation='source-over'}
+    else for(let i=1;i<o.pts.length;i++)seg(o,i)};
+  const paint=()=>{ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(im,0,0,cv.width,cv.height);ops.forEach(drawOp)};
+  im.onload=()=>{const m=Math.max(im.naturalWidth,im.naturalHeight),k=m>3000?3000/m:1;cv.width=Math.round(im.naturalWidth*k);cv.height=Math.round(im.naturalHeight*k);S=cv.width/900;paint();ready=true};
+  im.src=img(p.f);
+  const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+  const pr=e=>e.pointerType==='pen'?(e.pressure||.5):.5;
+  const textAt=(x,y)=>{
+    const t=h('input',{placeholder:'Type here',maxLength:200}),sz=choose('22',[['14','Small'],['22','Medium'],['34','Large'],['50','Very large']]);
+    openSheet(h('h2',null,'Add text'),t,field('Size',sz),h('div',{className:'row'},btn('Cancel',closeSheet),btn('Add',()=>{
+      if(!t.value.trim())return toast('Type something first');
+      ops.push({t:'txt',x,y,s:+sz.value*S,c:cols.txt,text:t.value});dirty();paint();closeSheet()},'primary')))};
+  cv.onpointerdown=e=>{
+    if(!ready)return;const [x,y]=pos(e);
+    if(tool==='txt'){textAt(x,y);return}
+    cv.setPointerCapture(e.pointerId);
+    cur=tool==='box'?{t:'box',x,y,w:0,h:0,x0:x,y0:y}:{t:tool,c:cols[tool],w:(tool==='hl'?18:2.6)*S,pts:[[x,y,pr(e)]]};
+    ops.push(cur);e.preventDefault()};
+  cv.onpointermove=e=>{
+    if(!cur)return;const [x,y]=pos(e);
+    if(cur.t==='box'){cur.x=Math.min(cur.x0,x);cur.y=Math.min(cur.y0,y);cur.w=Math.abs(x-cur.x0);cur.h=Math.abs(y-cur.y0);paint()}
+    else{cur.pts.push([x,y,pr(e)]);if(cur.t==='hl')paint();else{ctx.strokeStyle=cur.c;ctx.lineCap='round';seg(cur,cur.pts.length-1)}}};
+  cv.onpointerup=cv.onpointercancel=()=>{
+    if(!cur)return;
+    if(cur.t==='box'&&(cur.w<6||cur.h<6))ops.pop();
+    else if(cur.pts&&cur.pts.length===1)cur.pts.push(cur.pts[0].slice());
+    cur=null;dirty();paint()};
+  const bar=h('div',{className:'chips'}),pal=h('div',{className:'chips'});
+  const refresh=()=>{
+    bar.replaceChildren(...[['pen','Pen'],['hl','Highlight'],['txt','Type text'],['box','Black out']].map(([k,l])=>h('button',{type:'button',className:'chip',ariaPressed:String(tool===k),onclick:()=>{tool=k;refresh()}},l)),
+      h('button',{type:'button',className:'chip',onclick:()=>{ops.pop();dirty();paint()}},'Undo'));
+    pal.replaceChildren(...(tool==='box'?[]:colors.map(c=>h('button',{type:'button',ariaLabel:'Colour '+c,className:'chip',style:'width:40px;height:34px;padding:0;background:'+c+';border:3px solid '+(cols[tool]===c?'var(--fg)':'var(--line)'),onclick:()=>{cols[tool]=c;refresh()}}))))};
+  refresh();
+  const saveIt=async()=>{
+    if(!ops.length)return go({name:'page',id:d.id,i:view.i});
+    toast('Saving…');
+    try{
+      const f=await call('imageData',cv.toDataURL('image/jpeg',.92).split(',')[1]);
+      const old=p.f;p.f=f;resetText(p);if(save(d)&&old!==p.o)dropFiles([old]);
+      go({name:'page',id:d.id,i:view.i});readQueue()}
+    catch(e){toast(e.message)}};
+  head.append(btn('Cancel',window.goBack),h('h1',null,'Mark up page '+(view.i+1)),btn('Save',saveIt,'primary'));
+  main.append(bar,pal,cv,h('p',null,h('small',null,tool==='box'?'':'Draw with your finger or the S Pen. "Black out" hides private details such as numbers before you share.')))}
+
+/* ---------- pinch to zoom ---------- */
+let zoomEl=null;
+function closeZoom(){if(zoomEl){zoomEl.remove();zoomEl=null}}
+function zoom(p){
+  closeZoom();
+  const im=h('img',{src:img(p.f),alt:'',draggable:false,style:'position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;width:auto;height:auto'});
+  const box=h('div',{style:'position:fixed;left:0;top:0;right:0;bottom:0;background:#000;z-index:50;overflow:hidden;touch-action:none'},im,
+    h('button',{type:'button',style:'position:absolute;top:12px;right:12px;z-index:2',onclick:closeZoom},'Close'));
+  zoomEl=box;document.body.append(box);
+  let sc=1,tx=0,ty=0,minS=1,lastTap=0,prev=null;const ptr=new Map();
+  const apply=()=>{im.style.transform='translate('+tx+'px,'+ty+'px) scale('+sc+')'};
+  const fit=()=>{const W=box.clientWidth,H=box.clientHeight,w=im.naturalWidth,hh=im.naturalHeight;if(!w)return;minS=Math.min(W/w,H/hh);sc=minS;tx=(W-w*sc)/2;ty=(H-hh*sc)/2;apply()};
+  im.onload=fit;
+  const zoomAt=(cx,cy,t)=>{const ix=(cx-tx)/sc,iy=(cy-ty)/sc;sc=t;tx=cx-ix*sc;ty=cy-iy*sc;apply()};
+  const two=()=>{const v=[...ptr.values()];return{d:Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1])||1,cx:(v[0][0]+v[1][0])/2,cy:(v[0][1]+v[1][1])/2}};
+  box.onpointerdown=e=>{
+    if(e.target.tagName==='BUTTON')return;
+    box.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+    if(ptr.size===1){const t=Date.now();if(t-lastTap<300)zoomAt(e.clientX,e.clientY,sc>minS*1.5?minS:minS*3);lastTap=t}
+    if(ptr.size===2)prev=two()};
+  box.onpointermove=e=>{
+    if(!ptr.has(e.pointerId))return;
+    const o=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+    if(ptr.size===1){tx+=e.clientX-o[0];ty+=e.clientY-o[1];apply()}
+    else if(ptr.size===2&&prev){
+      const n=two(),ix=(prev.cx-tx)/sc,iy=(prev.cy-ty)/sc;
+      sc=Math.min(minS*10,Math.max(minS*.8,sc*n.d/prev.d));tx=n.cx-ix*sc;ty=n.cy-iy*sc;prev=n;apply()}};
+  box.onpointerup=box.onpointercancel=e=>{ptr.delete(e.pointerId);prev=null};
+  if(im.complete)fit()}
+
+/* ---------- QR and bar codes ---------- */
+window.qrResult=t=>{
+  const link=/^https?:\/\//i.test(t);
+  openSheet(h('h2',null,'Code scanned'),h('textarea',{value:t,readOnly:true}),
+    h('div',{className:'row'},btn('Copy',()=>{A.copyText(t);toast('Copied')}),btn('Share',()=>A.shareText(t)),link?btn('Open link',()=>A.openUrl(t)):null),
+    h('div',{className:'row'},btn('Scan again',()=>{closeSheet();A.qr()}),btn('Close',closeSheet,'primary')),
+    link?h('small',null,'Check the address before opening a link from a code.'):null)};
+
+function allText(d){
+  if(d.pages.some(p=>!p.r))toast('Some pages are still being read');
+  const t=h('textarea',{value:d.pages.map((p,i)=>(d.pages.length>1?'--- Page '+(i+1)+' ---\n':'')+(p.t||'')).join('\n\n'),readOnly:true});
+  openSheet(h('h2',null,'Text of all pages'),t,h('div',{className:'row'},btn('Copy',()=>{A.copyText(t.value);toast('Copied')}),btn('Share text',()=>A.shareText(t.value)),btn('Close',closeSheet,'primary')),
+    h('small',null,'Urdu and handwriting are not read. Check names and figures against the page.'))}
+const firstLine=d=>{const l=d.pages.flatMap(p=>(p.t||'').split('\n')).map(x=>x.trim()).find(x=>x.length>=8&&/[A-Za-z]{4,}/.test(x));return l?l.slice(0,60):''};
 
 /* ---------- sheets ---------- */
 function openSheet(...kids){$('#panel').replaceChildren(...kids.flat().filter(Boolean));$('#sheet').hidden=false;$('#panel').scrollTop=0}
@@ -248,13 +442,13 @@ function details(d){
     ref:h('input',{value:d.ref}),khasra:h('input',{value:d.khasra}),parties:h('input',{value:d.parties,placeholder:'Applicant v. respondent'}),note:h('input',{value:d.note}),
     due:h('input',{type:'date',value:d.due}),done:h('input',{type:'checkbox',checked:d.done})};
   const read=()=>{for(const k in f)d[k]=k==='done'?f[k].checked:f[k].value.trim();d.title=d.title||'Untitled';save(d)};
-  openSheet(h('h2',null,'Details'),field('Name',f.title),h('div',{className:'two'},field('Type',f.type),field('Letter / case no.',f.ref),field('Village',f.village),field('Tehsil',f.tehsil),field('Khasra / survey no.',f.khasra),field('Action due on',f.due)),
+  openSheet(h('h2',null,'Details'),field('Name',f.title),h('div',{className:'row'},btn('Use first line of the text as name',()=>{const t=firstLine(d);t?f.title.value=t:toast('No readable text yet')})),h('div',{className:'two'},field('Type',f.type),field('Letter / case no.',f.ref),field('Village',f.village),field('Tehsil',f.tehsil),field('Khasra / survey no.',f.khasra),field('Action due on',f.due)),
     field('Parties',f.parties),field('Note',f.note),h('label',{className:'check'},f.done,'Action completed'),
     h('div',{className:'row'},btn('Add reminder to calendar',()=>{if(!f.due.value)return toast('Choose the due date first');read();A.calendar('Action due: '+d.title,Date.parse(d.due+'T00:00:00Z'))}),
       btn('Save',()=>{read();closeSheet();render()},'primary')))}
 
 function joinSheet(d){
-  const others=db.docs.filter(x=>x!==d);
+  const others=live().filter(x=>x!==d);
   openSheet(h('h2',null,'Join which document to the end of this one?'),others.length?others.map(x=>h('button',{type:'button',className:'doc',onclick:()=>{d.pages.push(...x.pages);db.docs=db.docs.filter(y=>y!==x);save(d);closeSheet();render()}},h('div',null,h('b',null,x.title),h('small',null,x.pages.length+' page(s) · '+day(x.created))))):h('p',null,'There is no other document.'),h('div',{className:'row'},btn('Cancel',closeSheet)))}
 
 const prefsKey='shareOpt';
@@ -268,7 +462,8 @@ function shareSheet(d,pages){
   const numbers=h('input',{type:'checkbox',checked:!!last.numbers});
   const mark=h('input',{placeholder:'e.g. For official use only',maxLength:60});
   const stamp=h('input',{placeholder:'e.g. Received on '+day(Date.now()),maxLength:60});
-  const pdfBox=h('div',{className:'two'},field('File size',max),field('Paper',size));
+  const pw=h('input',{type:'password',placeholder:'Password to open the PDF (optional)',maxLength:32,autocomplete:'off'});
+  const pdfBox=h('div',null,h('div',{className:'two'},field('File size',max),field('Paper',size)),field('Password',pw));
   const extras=h('div',null,h('label',{className:'check'},numbers,'Page numbers'),field('Watermark across pages',mark),field('Stamp on first page',stamp));
   const sync=()=>{pdfBox.hidden=kind.value!=='pdf';extras.hidden=kind.value==='docx'||kind.value==='txt'};kind.onchange=sync;sync();
   const run=async(action,buttons)=>{
@@ -281,7 +476,7 @@ function shareSheet(d,pages){
     buttons.forEach(b=>b.disabled=true);toast('Preparing…');
     try{
       const bytes=+await call('output',JSON.stringify({kind:k,action,name:name.value,pages:pages.map(p=>({f:p.f,t:p.t,l:p.l})),text:pages.map(p=>p.t).join('\n\n'),
-        opt:{maxBytes:+max.value,size:size.value,numbers:numbers.checked,watermark:mark.value,stamp:stamp.value}}));
+        opt:{maxBytes:+max.value,size:size.value,numbers:numbers.checked,watermark:mark.value,stamp:stamp.value,password:action==='print'||k!=='pdf'?'':pw.value}}));
       const sz=bytes>1e6?(bytes/1e6).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1000))+' KB';
       if(action==='save'){closeSheet();toast('Saved in Downloads / Misal Scanner ('+sz+')')}else toast('Ready ('+sz+')')}
     catch(e){toast(e.message)}
@@ -307,8 +502,11 @@ function signSheet(){
 /* ---------- menu, register, backup ---------- */
 function menu(){
   const lock=h('input',{type:'checkbox',checked:A.getLock(),onchange:e=>{if(!A.setLock(e.target.checked)){e.target.checked=false;toast('Set a screen lock on your phone first')}}});
+  const secure=h('input',{type:'checkbox',checked:A.getSecure(),onchange:e=>A.setSecure(e.target.checked)});
+  const bin=db.docs.filter(d=>d.del).length;
   openSheet(h('h2',null,'Menu'),h('label',{className:'check'},lock,'Lock with phone PIN or fingerprint'),
-    h('div',{className:'row'},btn('My signature',signSheet)),
+    h('label',{className:'check'},secure,'Hide pages in screenshots and recent apps'),
+    h('div',{className:'row'},btn('Trash ('+bin+')',()=>{closeSheet();go({name:'trash'})}),btn('My signature',signSheet)),
     h('div',{className:'row'},btn('Share register of documents (Excel)',register)),
     h('div',{className:'row'},btn('Back up and share',()=>backup('share')),btn('Back up to phone',()=>backup('save'))),
     h('div',{className:'row'},btn('Restore a backup',restore)),
@@ -316,9 +514,9 @@ function menu(){
     h('div',{className:'row'},btn('Close',closeSheet)))}
 const cell=v=>{v=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
 async function register(){
-  if(!db.docs.length)return toast('No documents yet');
+  if(!live().length)return toast('No documents yet');
   const rows=[['S.No','Date','Name','Type','Letter / case no.','Village','Tehsil','Khasra','Parties','Pages','Action due','Completed','Note']];
-  [...db.docs].sort((a,b)=>a.created-b.created).forEach((d,i)=>rows.push([i+1,iso(d.created),d.title,d.type,d.ref,d.village,d.tehsil,d.khasra,d.parties,d.pages.length,d.due,d.done?'Yes':'',d.note]));
+  live().sort((a,b)=>a.created-b.created).forEach((d,i)=>rows.push([i+1,iso(d.created),d.title,d.type,d.ref,d.village,d.tehsil,d.khasra,d.parties,d.pages.length,d.due,d.done?'Yes':'',d.note]));
   try{await call('output',JSON.stringify({kind:'csv',action:'share',name:'Scan register '+iso(Date.now()),text:rows.map(r=>r.map(cell).join(',')).join('\r\n')}))}catch(e){toast(e.message)}}
 async function backup(action){
   toast('Preparing backup…');
@@ -328,5 +526,5 @@ async function restore(){
     broken=false;const have=new Set(db.docs.map(d=>d.id)),add=j.docs.filter(d=>!have.has(d.id));db.docs.push(...add);save();closeSheet();go({name:'home'});toast(add.length+' document(s) restored')}
   catch(e){toast(e.message)}}
 
-load();render();window.inbox();
+load();purge();render();window.inbox();
 </script></body></html>

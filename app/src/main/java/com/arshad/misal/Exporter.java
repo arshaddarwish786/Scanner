@@ -81,23 +81,9 @@ final class Exporter {
         return o.toString();
     }
 
-    private static final class Pdf {
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        final Map<Integer, Integer> offsets = new TreeMap<>();
-        void put(String s) { byte[] b = s.getBytes(StandardCharsets.ISO_8859_1); out.write(b, 0, b.length); }
-        void obj(int id, String body) { offsets.put(id, out.size()); put(id + " 0 obj\n" + body + "\nendobj\n"); }
-        void stream(int id, String dict, byte[] data) {
-            offsets.put(id, out.size());
-            put(id + " 0 obj\n<< " + dict + " /Length " + data.length + " >>\nstream\n");
-            out.write(data, 0, data.length);
-            put("\nendstream\nendobj\n");
-        }
-    }
-
     private static byte[] pdfOnce(File dir, JSONArray pages, JSONObject opt, int side, int q) throws Exception {
-        Pdf d = new Pdf();
+        PdfWriter d = new PdfWriter(opt.optString("password", ""));
         int n = pages.length();
-        d.put("%PDF-1.4\n");
         d.obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
         StringBuilder kids = new StringBuilder();
         for (int i = 0; i < n; i++) kids.append(4 + 3 * i).append(" 0 R ");
@@ -133,11 +119,7 @@ final class Exporter {
             d.stream(page + 2, "/Type /XObject /Subtype /Image /Width " + b.getWidth() + " /Height " + b.getHeight() + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode", jpeg(b, q));
             b.recycle();
         }
-        int total = 4 + 3 * n, xref = d.out.size();
-        d.put("xref\n0 " + total + "\n0000000000 65535 f \n");
-        for (int i = 1; i < total; i++) d.put(String.format(Locale.US, "%010d 00000 n \n", d.offsets.get(i)));
-        d.put("trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
-        return d.out.toByteArray();
+        return d.finish(4 + 3 * n);
     }
 
     /** maxBytes 0 means best quality; otherwise step down until the file fits. */

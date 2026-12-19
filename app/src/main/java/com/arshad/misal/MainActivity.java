@@ -13,11 +13,14 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.documentscanner.*;
 import com.google.mlkit.vision.text.Text;
@@ -49,6 +52,7 @@ public class MainActivity extends Activity {
         lib = new File(getFilesDir(), "lib");
         lib.mkdirs();
         prefs = getSharedPreferences("misal", MODE_PRIVATE);
+        if (prefs.getBoolean("secure", false)) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         if (state != null) restoreCb = state.getString("restoreCb");
 
         FrameLayout root = new FrameLayout(this);
@@ -75,8 +79,12 @@ public class MainActivity extends Activity {
                 try {
                     String name = u.getLastPathSegment();
                     if ("index.html".equals(name)) return new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
-                    if (name != null && safe(name)) return new WebResourceResponse(name.endsWith(".png") ? "image/png" : "image/jpeg", null, new FileInputStream(new File(lib, name)));
-                } catch (IOException ignored) { }
+                    if (name != null && safe(name)) {
+                        String w = u.getQueryParameter("w");
+                        if (w != null) return new WebResourceResponse("image/jpeg", null, thumb(name, Math.max(64, Math.min(1200, Integer.parseInt(w)))));
+                        return new WebResourceResponse(name.endsWith(".png") ? "image/png" : "image/jpeg", null, new FileInputStream(new File(lib, name)));
+                    }
+                } catch (IOException | RuntimeException | OutOfMemoryError ignored) { }
                 return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
@@ -103,6 +111,21 @@ public class MainActivity extends Activity {
         web.setVisibility(View.INVISIBLE);
         asking = true;
         startActivityForResult(i, UNLOCK);
+    }
+
+    /** Small copy of a page for lists, made once and kept in the cache. */
+    private InputStream thumb(String name, int side) throws IOException {
+        File dir = new File(getCacheDir(), "thumbs");
+        dir.mkdirs();
+        File t = new File(dir, side + "_" + name.replace(".png", ".jpg"));
+        if (!t.exists() || t.length() == 0) {
+            Bitmap b = Exporter.load(new File(lib, name), side);
+            File tmp = new File(dir, side + "_" + UUID.randomUUID() + ".tmp");
+            try (OutputStream o = new FileOutputStream(tmp)) { b.compress(Bitmap.CompressFormat.JPEG, 80, o); }
+            b.recycle();
+            if (!tmp.renameTo(t)) { t = tmp; }
+        }
+        return new FileInputStream(t);
     }
 
     static boolean safe(String n) { return n.matches("[A-Za-z0-9-]{1,64}\\.(jpg|png)"); }
@@ -466,8 +489,54 @@ public class MainActivity extends Activity {
             work.execute(() -> {
                 try {
                     JSONObject a = new JSONObject(json);
-                    done(cb, true, a.getString("op").equals("twoup") ? Images.twoUp(lib, a.getString("f"), a.getString("g")) : Images.edit(lib, a));
+                    String op = a.getString("op");
+                    done(cb, true, op.equals("twoup") ? Images.twoUp(lib, a.getString("f"), a.getString("g"))
+                            : op.equals("detect") ? Images.detect(lib, a.getString("f")) : Images.edit(lib, a));
                 } catch (Exception | OutOfMemoryError e) { done(cb, false, e.getMessage()); }
+            });
+        }
+
+        /** Saves a page that was marked up on screen. The data is a JPEG, base64 encoded. */
+        @JavascriptInterface public void imageData(String cb, String b64) {
+            work.execute(() -> {
+                try {
+                    byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                    if (data.length < 4 || (data[0] & 255) != 0xFF || (data[1] & 255) != 0xD8) throw new IOException("The edited page could not be read");
+                    String name = Images.newName();
+                    Files.write(new File(lib, name).toPath(), data);
+                    done(cb, true, name);
+                } catch (Exception | OutOfMemoryError e) { done(cb, false, e.getMessage()); }
+            });
+        }
+
+        @JavascriptInterface public void qr() {
+            runOnUiThread(() -> {
+                childOpen = true;
+                GmsBarcodeScanning.getClient(MainActivity.this, new GmsBarcodeScannerOptions.Builder().enableAutoZoom().build()).startScan()
+                        .addOnSuccessListener(code -> {
+                            String raw = code.getRawValue();
+                            if (raw != null) web.evaluateJavascript("window.qrResult(" + JSONObject.quote(raw) + ")", null);
+                        })
+                        .addOnFailureListener(e -> toast("The code scanner is not ready. Connect to the internet once so Google Play services can download it."))
+                        .addOnCompleteListener(t -> { childOpen = false; leftAt = 0; });
+            });
+        }
+
+        @JavascriptInterface public void openUrl(String url) {
+            if (url == null || !url.matches("(?is)^https?://.*")) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim()))); }
+                catch (ActivityNotFoundException e) { toast("No app can open this link"); }
+            });
+        }
+
+        @JavascriptInterface public boolean getSecure() { return prefs.getBoolean("secure", false); }
+
+        @JavascriptInterface public void setSecure(boolean on) {
+            prefs.edit().putBoolean("secure", on).apply();
+            runOnUiThread(() -> {
+                if (on) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             });
         }
 
